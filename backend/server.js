@@ -147,20 +147,13 @@ app.post('/api/device/:id/control', (req, res) => {
  * 执行场景
  * 请求体示例：
  * {
- *   "roomId": "living-room"  // 要执行场景的房间ID
+ *   "roomId": "living-room"  // 要执行场景的房间ID（预设场景使用）
  * }
  */
 app.post('/api/scene/:id', (req, res) => {
   try {
     const sceneId = req.params.id;
     const { roomId } = req.body;
-    
-    if (!roomId) {
-      return res.status(400).json({
-        success: false,
-        message: '缺少房间ID参数'
-      });
-    }
     
     const data = readJsonFile(ROOMS_DATA_PATH);
     
@@ -173,8 +166,19 @@ app.post('/api/scene/:id', (req, res) => {
       });
     }
     
+    // 确定实际使用的房间ID
+    // 自定义场景使用 scene.roomId，预设场景使用请求参数 roomId
+    const actualRoomId = scene.isCustom ? scene.roomId : roomId;
+    
+    if (!actualRoomId) {
+      return res.status(400).json({
+        success: false,
+        message: '缺少房间ID参数'
+      });
+    }
+    
     // 查找房间
-    const room = data.rooms.find(r => r.id === roomId);
+    const room = data.rooms.find(r => r.id === actualRoomId);
     if (!room) {
       return res.status(404).json({
         success: false,
@@ -186,30 +190,43 @@ app.post('/api/scene/:id', (req, res) => {
     
     // 执行场景动作
     for (const action of scene.actions) {
-      // 找到房间中对应类型的设备
-      const devices = room.devices.filter(d => d.type === action.deviceType);
+      let targetDevices = [];
       
-      for (const device of devices) {
-        if (action.deviceType === 'light') {
+      // 自定义场景通过 deviceId 定位设备，预设场景通过 deviceType 定位
+      if (scene.isCustom && action.deviceId) {
+        const device = room.devices.find(d => d.id === action.deviceId);
+        if (device) {
+          targetDevices = [device];
+        }
+      } else {
+        // 预设场景：按类型查找所有设备
+        targetDevices = room.devices.filter(d => d.type === action.deviceType);
+      }
+      
+      for (const device of targetDevices) {
+        if (device.type === 'light') {
           if (action.status !== undefined) {
             device.status = action.status;
           }
           if (action.brightness !== undefined) {
-            device.brightness = action.brightness;
+            device.brightness = Math.max(0, Math.min(100, action.brightness));
           }
-        } else if (action.deviceType === 'ac') {
+        } else if (device.type === 'ac') {
           if (action.status !== undefined) {
             device.status = action.status;
           }
           if (action.temperature !== undefined) {
-            device.temperature = action.temperature;
+            device.temperature = Math.max(16, Math.min(30, action.temperature));
           }
           if (action.mode !== undefined) {
-            device.mode = action.mode;
+            const validModes = ['cool', 'heat', 'fan', 'dry'];
+            if (validModes.includes(action.mode)) {
+              device.mode = action.mode;
+            }
           }
-        } else if (action.deviceType === 'curtain') {
+        } else if (device.type === 'curtain') {
           if (action.position !== undefined) {
-            device.position = action.position;
+            device.position = Math.max(0, Math.min(100, action.position));
           }
         }
         
@@ -252,6 +269,149 @@ app.get('/api/electricity', (req, res) => {
     res.status(500).json({
       success: false,
       message: '读取用电量数据失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/scenes
+ * 创建自定义场景
+ * 请求体示例：
+ * {
+ *   "name": "电影模式",
+ *   "roomId": "living-room",
+ *   "actions": [
+ *     { "deviceId": "light-living-1", "deviceType": "light", "status": false, "brightness": 0 },
+ *     { "deviceId": "curtain-living-1", "deviceType": "curtain", "position": 100 }
+ *   ]
+ * }
+ */
+app.post('/api/scenes', (req, res) => {
+  try {
+    const { name, roomId, actions } = req.body;
+    
+    if (!name || !roomId || !actions) {
+      return res.status(400).json({
+        success: false,
+        message: '缺少必要参数：name、roomId 或 actions'
+      });
+    }
+
+    const data = readJsonFile(ROOMS_DATA_PATH);
+    
+    // 生成唯一ID
+    const sceneId = `custom-${Date.now()}`;
+    
+    const newScene = {
+      id: sceneId,
+      name: name,
+      roomId: roomId,
+      isCustom: true,
+      actions: actions
+    };
+
+    data.scenes.push(newScene);
+    writeJsonFile(ROOMS_DATA_PATH, data);
+
+    res.json({
+      success: true,
+      message: '场景创建成功',
+      data: newScene
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '创建场景失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * PUT /api/scenes/:id
+ * 更新自定义场景
+ * 请求体示例：
+ * {
+ *   "name": "新场景名",
+ *   "roomId": "living-room",
+ *   "actions": [...]
+ * }
+ */
+app.put('/api/scenes/:id', (req, res) => {
+  try {
+    const sceneId = req.params.id;
+    const { name, roomId, actions } = req.body;
+
+    const data = readJsonFile(ROOMS_DATA_PATH);
+    
+    const sceneIndex = data.scenes.findIndex(s => s.id === sceneId);
+    if (sceneIndex === -1) {
+      return res.status(404).json({
+        success: false,
+        message: '未找到指定场景'
+      });
+    }
+
+    const scene = data.scenes[sceneIndex];
+    
+    if (name) scene.name = name;
+    if (roomId) scene.roomId = roomId;
+    if (actions) scene.actions = actions;
+
+    writeJsonFile(ROOMS_DATA_PATH, data);
+
+    res.json({
+      success: true,
+      message: '场景更新成功',
+      data: scene
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '更新场景失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * DELETE /api/scenes/:id
+ * 删除自定义场景
+ */
+app.delete('/api/scenes/:id', (req, res) => {
+  try {
+    const sceneId = req.params.id;
+
+    const data = readJsonFile(ROOMS_DATA_PATH);
+    
+    const sceneIndex = data.scenes.findIndex(s => s.id === sceneId);
+    if (sceneIndex === -1) {
+      return res.status(404).json({
+        success: false,
+        message: '未找到指定场景'
+      });
+    }
+
+    const scene = data.scenes[sceneIndex];
+    if (!scene.isCustom) {
+      return res.status(400).json({
+        success: false,
+        message: '不能删除预设场景'
+      });
+    }
+
+    data.scenes.splice(sceneIndex, 1);
+    writeJsonFile(ROOMS_DATA_PATH, data);
+
+    res.json({
+      success: true,
+      message: '场景删除成功'
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '删除场景失败',
       error: error.message
     });
   }

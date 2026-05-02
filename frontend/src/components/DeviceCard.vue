@@ -201,7 +201,7 @@ const deviceIcon = computed(() => {
   const icons = {
     light: '💡',
     ac: '❄️',
-    curtain: '🪟'
+    curtain: '📜'
   };
   return icons[props.device.type] || '📱';
 });
@@ -259,7 +259,7 @@ const curtainSliderStyle = computed(() => {
 // 计算属性：窗帘左样式
 // 逻辑：position: 0 = 全开（窗帘向两边展开），position: 100 = 全关（窗帘在中间）
 const curtainLeftStyle = computed(() => {
-  const position = props.device.position;
+  const position = tempPosition.value;
   // 反转逻辑：position=0 时展开 50%，position=100 时展开 0%
   const transform = (100 - position) * 0.5;
   return {
@@ -269,7 +269,7 @@ const curtainLeftStyle = computed(() => {
 
 // 计算属性：窗帘右样式
 const curtainRightStyle = computed(() => {
-  const position = props.device.position;
+  const position = tempPosition.value;
   const transform = (100 - position) * 0.5;
   return {
     transform: `translateX(${transform}%)`

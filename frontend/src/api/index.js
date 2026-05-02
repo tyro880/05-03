@@ -38,6 +38,31 @@ export const sceneApi = {
    */
   executeScene(sceneId, roomId) {
     return api.post(`/scene/${sceneId}`, { roomId });
+  },
+
+  /**
+   * 创建自定义场景
+   * @param {object} sceneData 场景数据
+   */
+  createScene(sceneData) {
+    return api.post('/scenes', sceneData);
+  },
+
+  /**
+   * 更新自定义场景
+   * @param {string} sceneId 场景ID
+   * @param {object} sceneData 场景数据
+   */
+  updateScene(sceneId, sceneData) {
+    return api.put(`/scenes/${sceneId}`, sceneData);
+  },
+
+  /**
+   * 删除自定义场景
+   * @param {string} sceneId 场景ID
+   */
+  deleteScene(sceneId) {
+    return api.delete(`/scenes/${sceneId}`);
   }
 };
 

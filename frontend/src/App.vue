@@ -27,13 +27,25 @@
           <h1>{{ currentRoomName }}</h1>
         </div>
         <div class="scene-buttons">
-          <button
+          <div
             v-for="scene in scenes"
             :key="scene.id"
-            class="scene-btn"
-            @click="executeScene(scene.id)"
+            class="scene-btn-wrapper"
           >
-            {{ scene.name }}
+            <button
+              class="scene-btn"
+              :class="{ 'is-custom': scene.isCustom }"
+              @click="executeScene(scene.id)"
+            >
+              {{ scene.name }}
+            </button>
+            <div v-if="scene.isCustom" class="scene-actions">
+              <button class="action-btn" @click.stop="editScene(scene)" title="编辑">✏️</button>
+              <button class="action-btn action-delete" @click.stop="deleteScene(scene)" title="删除">🗑️</button>
+            </div>
+          </div>
+          <button class="scene-btn add-scene-btn" @click="openCreateModal">
+            <span class="plus-icon">+</span>
           </button>
         </div>
       </div>
@@ -56,6 +68,15 @@
         </div>
       </div>
     </div>
+
+    <!-- 场景表单弹窗 -->
+    <SceneFormModal
+      :visible="modalVisible"
+      :rooms="rooms"
+      :editingScene="editingScene"
+      @close="closeModal"
+      @submit="handleModalSubmit"
+    />
   </div>
 </template>
 
@@ -64,8 +85,8 @@ import { ref, computed, onMounted, watch, nextTick, reactive } from 'vue';
 import * as echarts from 'echarts';
 import { roomApi, deviceApi, sceneApi, electricityApi } from './api';
 import DeviceCard from './components/DeviceCard.vue';
+import SceneFormModal from './components/SceneFormModal.vue';
 
-// 响应式数据 - 使用 reactive 确保深层响应性
 const state = reactive({
   rooms: [],
   scenes: [],
@@ -76,19 +97,19 @@ const state = reactive({
 const chartRef = ref(null);
 let chartInstance = null;
 
-// 计算属性：当前房间名称
+const modalVisible = ref(false);
+const editingScene = ref(null);
+
 const currentRoomName = computed(() => {
   const room = state.rooms.find(r => r.id === state.currentRoomId);
   return room ? room.name : '客厅';
 });
 
-// 计算属性：当前房间的设备
 const currentRoomDevices = computed(() => {
   const room = state.rooms.find(r => r.id === state.currentRoomId);
   return room ? room.devices : [];
 });
 
-// 计算属性：容器背景色（根据灯光状态变化）
 const containerStyle = computed(() => {
   const room = state.rooms.find(r => r.id === state.currentRoomId);
   if (!room) {
@@ -124,12 +145,10 @@ const containerStyle = computed(() => {
   };
 });
 
-// 导出供模板使用
 const rooms = computed(() => state.rooms);
 const scenes = computed(() => state.scenes);
 const currentRoomId = computed(() => state.currentRoomId);
 
-// 获取房间图标
 const getRoomIcon = (roomId) => {
   const icons = {
     'living-room': '🛋️',
@@ -138,13 +157,11 @@ const getRoomIcon = (roomId) => {
   return icons[roomId] || '🏠';
 };
 
-// 选择房间
 const selectRoom = (roomId) => {
   console.log('切换房间:', roomId);
   state.currentRoomId = roomId;
 };
 
-// 控制设备
 const handleDeviceControl = async (deviceId, controlData) => {
   console.log('handleDeviceControl - 设备ID:', deviceId, '控制数据:', controlData);
   
@@ -166,7 +183,6 @@ const handleDeviceControl = async (deviceId, controlData) => {
   }
 };
 
-// 更新设备状态 - 使用 Vue 3 响应式方式
 const updateDeviceState = (deviceId, newState) => {
   console.log('updateDeviceState - 设备ID:', deviceId, '新状态:', newState);
   
@@ -174,7 +190,6 @@ const updateDeviceState = (deviceId, newState) => {
     const deviceIndex = room.devices.findIndex(d => d.id === deviceId);
     if (deviceIndex !== -1) {
       console.log('找到设备，更新状态');
-      // 使用 Object.assign 确保响应性
       Object.assign(room.devices[deviceIndex], newState);
       console.log('更新后的设备:', room.devices[deviceIndex]);
       break;
@@ -182,7 +197,6 @@ const updateDeviceState = (deviceId, newState) => {
   }
 };
 
-// 执行场景
 const executeScene = async (sceneId) => {
   console.log('执行场景:', sceneId, '当前房间:', state.currentRoomId);
   
@@ -209,7 +223,88 @@ const executeScene = async (sceneId) => {
   }
 };
 
-// 初始化 ECharts 图表
+const openCreateModal = () => {
+  editingScene.value = null;
+  modalVisible.value = true;
+};
+
+const editScene = (scene) => {
+  console.log('编辑场景:', scene);
+  editingScene.value = { ...scene };
+  modalVisible.value = true;
+};
+
+const deleteScene = async (scene) => {
+  if (!confirm(`确定要删除场景"${scene.name}"吗？`)) {
+    return;
+  }
+
+  console.log('删除场景:', scene.id);
+  
+  try {
+    const response = await sceneApi.deleteScene(scene.id);
+    console.log('删除场景响应:', response.data);
+    
+    if (response.data.success) {
+      const index = state.scenes.findIndex(s => s.id === scene.id);
+      if (index !== -1) {
+        state.scenes.splice(index, 1);
+      }
+      console.log('场景删除成功');
+    } else {
+      console.error('场景删除失败:', response.data.message);
+    }
+  } catch (error) {
+    console.error('场景删除请求失败:', error);
+    if (error.response) {
+      console.error('响应数据:', error.response.data);
+    }
+  }
+};
+
+const closeModal = () => {
+  modalVisible.value = false;
+  editingScene.value = null;
+};
+
+const handleModalSubmit = async (sceneData) => {
+  console.log('提交场景数据:', sceneData);
+  
+  try {
+    let response;
+    if (editingScene.value) {
+      response = await sceneApi.updateScene(editingScene.value.id, sceneData);
+      console.log('更新场景响应:', response.data);
+      
+      if (response.data.success) {
+        const index = state.scenes.findIndex(s => s.id === editingScene.value.id);
+        if (index !== -1) {
+          state.scenes[index] = { ...response.data.data };
+        }
+      }
+    } else {
+      response = await sceneApi.createScene(sceneData);
+      console.log('创建场景响应:', response.data);
+      
+      if (response.data.success) {
+        state.scenes.push(response.data.data);
+      }
+    }
+    
+    if (response.data.success) {
+      console.log('场景保存成功');
+      closeModal();
+    } else {
+      console.error('场景保存失败:', response.data.message);
+    }
+  } catch (error) {
+    console.error('场景保存请求失败:', error);
+    if (error.response) {
+      console.error('响应数据:', error.response.data);
+    }
+  }
+};
+
 const initChart = () => {
   if (!chartRef.value) return;
 
@@ -285,25 +380,21 @@ const initChart = () => {
   chartInstance.setOption(option);
 };
 
-// 监听用电量数据变化，更新图表
 watch(() => state.electricityData, () => {
   nextTick(() => {
     initChart();
   });
 }, { deep: true });
 
-// 页面加载时获取数据
 onMounted(async () => {
   console.log('App 已挂载，开始获取数据...');
   
   try {
-    // 获取房间和场景数据
     console.log('请求 /api/rooms...');
     const roomsResponse = await roomApi.getAllRooms();
     console.log('rooms 响应:', roomsResponse.data);
     
     if (roomsResponse.data.success) {
-      // 使用响应式方式更新数据
       state.rooms = roomsResponse.data.data.rooms;
       state.scenes = roomsResponse.data.data.scenes;
       
@@ -317,7 +408,6 @@ onMounted(async () => {
       console.error('获取房间数据失败:', roomsResponse.data.message);
     }
 
-    // 获取用电量数据
     console.log('请求 /api/electricity...');
     const electricityResponse = await electricityApi.getElectricityData();
     console.log('electricity 响应:', electricityResponse.data);
@@ -326,7 +416,6 @@ onMounted(async () => {
       state.electricityData = electricityResponse.data.data;
     }
 
-    // 窗口大小变化时重新渲染图表
     window.addEventListener('resize', () => {
       if (chartInstance) {
         chartInstance.resize();
@@ -352,7 +441,6 @@ onMounted(async () => {
   transition: background-color 0.5s ease;
 }
 
-/* 左侧导航栏 */
 .sidebar {
   width: 240px;
   background: linear-gradient(180deg, #16213e 0%, #0f0f23 100%);
@@ -411,7 +499,6 @@ onMounted(async () => {
   color: #e0e0ff;
 }
 
-/* 主内容区域 */
 .main-content {
   flex: 1;
   display: flex;
@@ -419,7 +506,6 @@ onMounted(async () => {
   overflow: hidden;
 }
 
-/* 顶部头部 */
 .header {
   display: flex;
   justify-content: space-between;
@@ -438,6 +524,18 @@ onMounted(async () => {
 .scene-buttons {
   display: flex;
   gap: 12px;
+  align-items: center;
+}
+
+.scene-btn-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.scene-btn-wrapper:hover .scene-actions {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .scene-btn {
@@ -462,7 +560,87 @@ onMounted(async () => {
   transform: translateY(0);
 }
 
-/* 设备区域 */
+.scene-btn.is-custom {
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  box-shadow: 0 4px 15px rgba(240, 147, 251, 0.3);
+}
+
+.scene-btn.is-custom:hover {
+  box-shadow: 0 6px 20px rgba(240, 147, 251, 0.4);
+}
+
+.scene-actions {
+  position: absolute;
+  top: -32px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  background: rgba(0, 0, 0, 0.8);
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.scene-actions::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 6px solid rgba(0, 0, 0, 0.8);
+}
+
+.action-btn {
+  background: none;
+  border: none;
+  color: #a0a0c0;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.action-btn:hover {
+  background: rgba(102, 126, 234, 0.2);
+  color: #667eea;
+}
+
+.action-delete:hover {
+  background: rgba(245, 87, 108, 0.2);
+  color: #f5576c;
+}
+
+.add-scene-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(102, 126, 234, 0.2);
+  border: 2px dashed rgba(102, 126, 234, 0.5);
+  box-shadow: none;
+}
+
+.add-scene-btn:hover {
+  background: rgba(102, 126, 234, 0.3);
+  border-color: #667eea;
+  transform: none;
+  box-shadow: none;
+}
+
+.plus-icon {
+  font-size: 20px;
+  font-weight: 300;
+  color: #667eea;
+}
+
 .device-area {
   flex: 1;
   display: flex;
@@ -498,7 +676,6 @@ onMounted(async () => {
   background: rgba(102, 126, 234, 0.5);
 }
 
-/* 图表容器 */
 .chart-container {
   width: 400px;
   background: rgba(255, 255, 255, 0.05);
