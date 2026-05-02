@@ -60,59 +60,54 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch, nextTick } from 'vue';
+import { ref, computed, onMounted, watch, nextTick, reactive } from 'vue';
 import * as echarts from 'echarts';
 import { roomApi, deviceApi, sceneApi, electricityApi } from './api';
 import DeviceCard from './components/DeviceCard.vue';
 
-// 响应式数据
-const rooms = ref([]);
-const scenes = ref([]);
-const currentRoomId = ref('living-room');
-const electricityData = ref([]);
+// 响应式数据 - 使用 reactive 确保深层响应性
+const state = reactive({
+  rooms: [],
+  scenes: [],
+  currentRoomId: 'living-room',
+  electricityData: []
+});
+
 const chartRef = ref(null);
 let chartInstance = null;
 
 // 计算属性：当前房间名称
 const currentRoomName = computed(() => {
-  const room = rooms.value.find(r => r.id === currentRoomId.value);
+  const room = state.rooms.find(r => r.id === state.currentRoomId);
   return room ? room.name : '客厅';
 });
 
 // 计算属性：当前房间的设备
 const currentRoomDevices = computed(() => {
-  const room = rooms.value.find(r => r.id === currentRoomId.value);
+  const room = state.rooms.find(r => r.id === state.currentRoomId);
   return room ? room.devices : [];
 });
 
 // 计算属性：容器背景色（根据灯光状态变化）
 const containerStyle = computed(() => {
-  const room = rooms.value.find(r => r.id === currentRoomId.value);
+  const room = state.rooms.find(r => r.id === state.currentRoomId);
   if (!room) {
     return { backgroundColor: '#1a1a2e' };
   }
 
-  // 找到所有灯光设备
   const lights = room.devices.filter(d => d.type === 'light');
   
-  // 计算平均亮度
   if (lights.length === 0) {
     return { backgroundColor: '#1a1a2e' };
   }
 
-  // 计算所有打开的灯的平均亮度
   const activeLights = lights.filter(l => l.status);
   if (activeLights.length === 0) {
-    // 所有灯都关闭，显示暗色背景
     return { backgroundColor: '#1a1a2e' };
   }
 
-  // 计算平均亮度
   const avgBrightness = activeLights.reduce((sum, light) => sum + light.brightness, 0) / activeLights.length;
   
-  // 根据亮度计算背景色
-  // 亮度 0% -> #1a1a2e (暗色)
-  // 亮度 100% -> #2d2d44 (亮色)
   const baseR = 26;
   const baseG = 26;
   const baseB = 46;
@@ -129,6 +124,11 @@ const containerStyle = computed(() => {
   };
 });
 
+// 导出供模板使用
+const rooms = computed(() => state.rooms);
+const scenes = computed(() => state.scenes);
+const currentRoomId = computed(() => state.currentRoomId);
+
 // 获取房间图标
 const getRoomIcon = (roomId) => {
   const icons = {
@@ -140,29 +140,43 @@ const getRoomIcon = (roomId) => {
 
 // 选择房间
 const selectRoom = (roomId) => {
-  currentRoomId.value = roomId;
+  console.log('切换房间:', roomId);
+  state.currentRoomId = roomId;
 };
 
 // 控制设备
 const handleDeviceControl = async (deviceId, controlData) => {
+  console.log('handleDeviceControl - 设备ID:', deviceId, '控制数据:', controlData);
+  
   try {
     const response = await deviceApi.controlDevice(deviceId, controlData);
+    console.log('API响应:', response.data);
+    
     if (response.data.success) {
-      // 更新本地设备状态
       updateDeviceState(deviceId, response.data.data);
       console.log('设备控制成功:', response.data.message);
+    } else {
+      console.error('设备控制失败:', response.data.message);
     }
   } catch (error) {
-    console.error('设备控制失败:', error);
+    console.error('设备控制请求失败:', error);
+    if (error.response) {
+      console.error('响应数据:', error.response.data);
+    }
   }
 };
 
-// 更新设备状态
+// 更新设备状态 - 使用 Vue 3 响应式方式
 const updateDeviceState = (deviceId, newState) => {
-  for (const room of rooms.value) {
+  console.log('updateDeviceState - 设备ID:', deviceId, '新状态:', newState);
+  
+  for (const room of state.rooms) {
     const deviceIndex = room.devices.findIndex(d => d.id === deviceId);
     if (deviceIndex !== -1) {
-      room.devices[deviceIndex] = { ...room.devices[deviceIndex], ...newState };
+      console.log('找到设备，更新状态');
+      // 使用 Object.assign 确保响应性
+      Object.assign(room.devices[deviceIndex], newState);
+      console.log('更新后的设备:', room.devices[deviceIndex]);
       break;
     }
   }
@@ -170,18 +184,28 @@ const updateDeviceState = (deviceId, newState) => {
 
 // 执行场景
 const executeScene = async (sceneId) => {
+  console.log('执行场景:', sceneId, '当前房间:', state.currentRoomId);
+  
   try {
-    const response = await sceneApi.executeScene(sceneId, currentRoomId.value);
+    const response = await sceneApi.executeScene(sceneId, state.currentRoomId);
+    console.log('场景API响应:', response.data);
+    
     if (response.data.success) {
-      // 更新所有受影响的设备状态
       const updatedDevices = response.data.data.updatedDevices;
+      console.log('需要更新的设备:', updatedDevices);
+      
       for (const device of updatedDevices) {
         updateDeviceState(device.id, device);
       }
       console.log('场景执行成功:', response.data.message);
+    } else {
+      console.error('场景执行失败:', response.data.message);
     }
   } catch (error) {
-    console.error('场景执行失败:', error);
+    console.error('场景执行请求失败:', error);
+    if (error.response) {
+      console.error('响应数据:', error.response.data);
+    }
   }
 };
 
@@ -211,7 +235,7 @@ const initChart = () => {
     },
     xAxis: {
       type: 'category',
-      data: electricityData.value.map(item => item.date),
+      data: state.electricityData.map(item => item.date),
       axisLabel: {
         color: '#a0a0c0'
       },
@@ -246,7 +270,7 @@ const initChart = () => {
         name: '用电量',
         type: 'bar',
         barWidth: '60%',
-        data: electricityData.value.map(item => item.usage),
+        data: state.electricityData.map(item => item.usage),
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: '#667eea' },
@@ -262,31 +286,44 @@ const initChart = () => {
 };
 
 // 监听用电量数据变化，更新图表
-watch(electricityData, () => {
+watch(() => state.electricityData, () => {
   nextTick(() => {
     initChart();
   });
-});
+}, { deep: true });
 
 // 页面加载时获取数据
 onMounted(async () => {
+  console.log('App 已挂载，开始获取数据...');
+  
   try {
     // 获取房间和场景数据
+    console.log('请求 /api/rooms...');
     const roomsResponse = await roomApi.getAllRooms();
+    console.log('rooms 响应:', roomsResponse.data);
+    
     if (roomsResponse.data.success) {
-      rooms.value = roomsResponse.data.data.rooms;
-      scenes.value = roomsResponse.data.data.scenes;
+      // 使用响应式方式更新数据
+      state.rooms = roomsResponse.data.data.rooms;
+      state.scenes = roomsResponse.data.data.scenes;
       
-      // 默认选择第一个房间
-      if (rooms.value.length > 0 && !currentRoomId.value) {
-        currentRoomId.value = rooms.value[0].id;
+      console.log('房间数据:', state.rooms);
+      console.log('场景数据:', state.scenes);
+      
+      if (state.rooms.length > 0 && !state.currentRoomId) {
+        state.currentRoomId = state.rooms[0].id;
       }
+    } else {
+      console.error('获取房间数据失败:', roomsResponse.data.message);
     }
 
     // 获取用电量数据
+    console.log('请求 /api/electricity...');
     const electricityResponse = await electricityApi.getElectricityData();
+    console.log('electricity 响应:', electricityResponse.data);
+    
     if (electricityResponse.data.success) {
-      electricityData.value = electricityResponse.data.data;
+      state.electricityData = electricityResponse.data.data;
     }
 
     // 窗口大小变化时重新渲染图表
@@ -295,8 +332,14 @@ onMounted(async () => {
         chartInstance.resize();
       }
     });
+    
+    console.log('数据初始化完成');
   } catch (error) {
     console.error('初始化数据失败:', error);
+    if (error.response) {
+      console.error('响应状态:', error.response.status);
+      console.error('响应数据:', error.response.data);
+    }
   }
 });
 </script>

@@ -1,5 +1,11 @@
 <template>
-  <div class="device-card" :class="`device-${device.type}`">
+  <div 
+    class="device-card" 
+    :class="[
+      `device-${device.type}`,
+      { 'card-disabled': device.type === 'light' && !device.status }
+    ]"
+  >
     <!-- 卡片头部 -->
     <div class="card-header">
       <div class="device-info">
@@ -15,7 +21,7 @@
         <div
           class="switch"
           :class="{ active: device.status }"
-          @click="toggleStatus"
+          @click="handleToggleStatus"
         >
           <div class="switch-slider"></div>
         </div>
@@ -33,15 +39,16 @@
           type="range"
           min="0"
           max="100"
-          :value="device.brightness"
-          @input="handleBrightnessChange($event)"
+          :value="tempBrightness"
+          @input="handleBrightnessInput($event)"
+          @change="handleBrightnessChange"
           class="slider brightness-slider"
-          :style="getSliderStyle(device.brightness)"
+          :style="sliderStyle"
         />
         <div class="brightness-preview">
           <div
             class="light-bulb"
-            :style="getLightBulbStyle"
+            :style="lightBulbStyle"
           ></div>
         </div>
       </div>
@@ -56,14 +63,14 @@
           <span class="value">{{ device.temperature }}°C</span>
         </div>
         <div class="temperature-adjust">
-          <button class="temp-btn" @click="adjustTemperature(-1)" :disabled="!device.status">
+          <button class="temp-btn" @click="handleTempAdjust(-1)" :disabled="!device.status">
             <span>−</span>
           </button>
           <div class="temp-display">
             <span class="temp-value">{{ device.temperature }}</span>
             <span class="temp-unit">°C</span>
           </div>
-          <button class="temp-btn" @click="adjustTemperature(1)" :disabled="!device.status">
+          <button class="temp-btn" @click="handleTempAdjust(1)" :disabled="!device.status">
             <span>+</span>
           </button>
         </div>
@@ -79,8 +86,11 @@
             v-for="mode in acModes"
             :key="mode.value"
             class="mode-btn"
-            :class="{ active: device.mode === mode.value, disabled: !device.status }"
-            @click="changeMode(mode.value)"
+            :class="[
+              { active: device.mode === mode.value },
+              { disabled: !device.status }
+            ]"
+            @click="handleModeChange(mode.value)"
             :disabled="!device.status"
           >
             <span class="mode-icon">{{ mode.icon }}</span>
@@ -103,11 +113,11 @@
           <div class="window-frame">
             <div
               class="curtain-left"
-              :style="getCurtainStyle('left')"
+              :style="curtainLeftStyle"
             ></div>
             <div
               class="curtain-right"
-              :style="getCurtainStyle('right')"
+              :style="curtainRightStyle"
             ></div>
             <div class="window-glass"></div>
           </div>
@@ -118,29 +128,30 @@
           type="range"
           min="0"
           max="100"
-          :value="device.position"
-          @input="handleCurtainChange($event)"
+          :value="tempPosition"
+          @input="handleCurtainInput($event)"
+          @change="handleCurtainChange"
           class="slider curtain-slider"
-          :style="getSliderStyle(device.position)"
+          :style="curtainSliderStyle"
         />
         
         <!-- 快捷按钮 -->
         <div class="curtain-quick-buttons">
           <button
             class="quick-btn"
-            @click="setCurtainPosition(0)"
+            @click="handleQuickPosition(0)"
           >
             全开
           </button>
           <button
             class="quick-btn"
-            @click="setCurtainPosition(50)"
+            @click="handleQuickPosition(50)"
           >
             半开
           </button>
           <button
             class="quick-btn"
-            @click="setCurtainPosition(100)"
+            @click="handleQuickPosition(100)"
           >
             全关
           </button>
@@ -151,7 +162,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 
 const props = defineProps({
   device: {
@@ -169,6 +180,21 @@ const acModes = [
   { value: 'fan', label: '送风', icon: '💨' },
   { value: 'dry', label: '除湿', icon: '💧' }
 ];
+
+// 本地临时状态（用于滑块拖动时的实时显示）
+const tempBrightness = ref(props.device.brightness);
+const tempPosition = ref(props.device.position);
+
+// 监听 props 变化，同步本地状态
+watch(() => props.device.brightness, (newVal) => {
+  console.log('watch: brightness 变化:', newVal);
+  tempBrightness.value = newVal;
+}, { immediate: true });
+
+watch(() => props.device.position, (newVal) => {
+  console.log('watch: position 变化:', newVal);
+  tempPosition.value = newVal;
+}, { immediate: true });
 
 // 计算属性：设备图标
 const deviceIcon = computed(() => {
@@ -199,7 +225,7 @@ const curtainStatusLabel = computed(() => {
 });
 
 // 计算属性：灯泡样式
-const getLightBulbStyle = computed(() => {
+const lightBulbStyle = computed(() => {
   const brightness = props.device.brightness;
   const isOn = props.device.status;
   
@@ -214,61 +240,87 @@ const getLightBulbStyle = computed(() => {
   };
 });
 
-// 方法：获取滑块样式
-const getSliderStyle = (value) => {
-  const percentage = value;
+// 计算属性：滑块样式（使用本地临时状态实现实时拖动显示）
+const sliderStyle = computed(() => {
+  const percentage = tempBrightness.value;
   return {
     background: `linear-gradient(to right, #667eea 0%, #667eea ${percentage}%, #3a3a5a ${percentage}%, #3a3a5a 100%)`
   };
-};
+});
 
-// 方法：获取窗帘样式
-const getCurtainStyle = (side) => {
+// 计算属性：窗帘滑块样式
+const curtainSliderStyle = computed(() => {
+  const percentage = tempPosition.value;
+  return {
+    background: `linear-gradient(to right, #667eea 0%, #667eea ${percentage}%, #3a3a5a ${percentage}%, #3a3a5a 100%)`
+  };
+});
+
+// 计算属性：窗帘左样式
+const curtainLeftStyle = computed(() => {
   const position = props.device.position;
-  const transform = position * 0.5; // 0-100 -> 0-50%
-  
-  if (side === 'left') {
-    return {
-      transform: `translateX(-${transform}%)`
-    };
-  } else {
-    return {
-      transform: `translateX(${transform}%)`
-    };
-  }
-};
+  const transform = position * 0.5;
+  return {
+    transform: `translateX(-${transform}%)`
+  };
+});
+
+// 计算属性：窗帘右样式
+const curtainRightStyle = computed(() => {
+  const position = props.device.position;
+  const transform = position * 0.5;
+  return {
+    transform: `translateX(${transform}%)`
+  };
+});
 
 // 方法：切换开关状态
-const toggleStatus = () => {
+const handleToggleStatus = () => {
   const newStatus = !props.device.status;
+  console.log('切换开关状态:', props.device.id, newStatus);
   emit('control', props.device.id, { status: newStatus });
 };
 
-// 方法：处理亮度变化
-const handleBrightnessChange = (event) => {
-  const brightness = parseInt(event.target.value);
-  emit('control', props.device.id, { brightness });
+// 方法：处理亮度输入（实时更新本地临时状态）
+const handleBrightnessInput = (event) => {
+  tempBrightness.value = parseInt(event.target.value);
+};
+
+// 方法：处理亮度变化（发送到后端）
+const handleBrightnessChange = () => {
+  console.log('亮度变化:', props.device.id, tempBrightness.value);
+  emit('control', props.device.id, { brightness: tempBrightness.value });
 };
 
 // 方法：调整温度
-const adjustTemperature = (delta) => {
+const handleTempAdjust = (delta) => {
   const newTemp = Math.max(16, Math.min(30, props.device.temperature + delta));
+  console.log('温度调整:', props.device.id, newTemp);
   emit('control', props.device.id, { temperature: newTemp });
 };
 
 // 方法：切换空调模式
-const changeMode = (mode) => {
+const handleModeChange = (mode) => {
+  if (!props.device.status) return;
+  console.log('模式切换:', props.device.id, mode);
   emit('control', props.device.id, { mode });
 };
 
-// 方法：处理窗帘变化
-const handleCurtainChange = (event) => {
-  const position = parseInt(event.target.value);
-  emit('control', props.device.id, { position });
+// 方法：处理窗帘输入（实时更新本地临时状态）
+const handleCurtainInput = (event) => {
+  tempPosition.value = parseInt(event.target.value);
 };
 
-// 方法：设置窗帘位置
-const setCurtainPosition = (position) => {
+// 方法：处理窗帘变化（发送到后端）
+const handleCurtainChange = () => {
+  console.log('窗帘变化:', props.device.id, tempPosition.value);
+  emit('control', props.device.id, { position: tempPosition.value });
+};
+
+// 方法：快捷设置窗帘位置
+const handleQuickPosition = (position) => {
+  tempPosition.value = position;
+  console.log('快捷设置窗帘:', props.device.id, position);
   emit('control', props.device.id, { position });
 };
 </script>
@@ -287,6 +339,19 @@ const setCurtainPosition = (position) => {
   border-color: rgba(102, 126, 234, 0.3);
   transform: translateY(-2px);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+}
+
+/* 灯光关闭时卡片变暗 */
+.device-card.card-disabled {
+  background: rgba(0, 0, 0, 0.3);
+  border-color: rgba(255, 255, 255, 0.05);
+  opacity: 0.7;
+}
+
+.device-card.card-disabled:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: rgba(255, 255, 255, 0.05);
 }
 
 /* 卡片头部 */
@@ -597,6 +662,7 @@ const setCurtainPosition = (position) => {
   background: linear-gradient(90deg, #8b4513 0%, #a0522d 50%, #8b4513 100%);
   transition: transform 0.5s ease;
   box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.3);
+  z-index: 1;
 }
 
 .curtain-left {
