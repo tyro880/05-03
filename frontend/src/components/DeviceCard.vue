@@ -257,9 +257,11 @@ const curtainSliderStyle = computed(() => {
 });
 
 // 计算属性：窗帘左样式
+// 逻辑：position: 0 = 全开（窗帘向两边展开），position: 100 = 全关（窗帘在中间）
 const curtainLeftStyle = computed(() => {
   const position = props.device.position;
-  const transform = position * 0.5;
+  // 反转逻辑：position=0 时展开 50%，position=100 时展开 0%
+  const transform = (100 - position) * 0.5;
   return {
     transform: `translateX(-${transform}%)`
   };
@@ -268,7 +270,7 @@ const curtainLeftStyle = computed(() => {
 // 计算属性：窗帘右样式
 const curtainRightStyle = computed(() => {
   const position = props.device.position;
-  const transform = position * 0.5;
+  const transform = (100 - position) * 0.5;
   return {
     transform: `translateX(${transform}%)`
   };
@@ -634,13 +636,14 @@ const handleQuickPosition = (position) => {
 }
 
 .window-frame {
-  width: 200px;
-  height: 120px;
-  background: #2a2a4a;
-  border-radius: 8px;
+  width: 220px;
+  height: 140px;
+  background: #1a1a2e;
+  border-radius: 12px;
   position: relative;
   overflow: hidden;
-  border: 3px solid #4a4a6a;
+  border: 4px solid #3d3d5c;
+  box-shadow: inset 0 4px 20px rgba(0, 0, 0, 0.5);
 }
 
 .window-glass {
@@ -649,8 +652,27 @@ const handleQuickPosition = (position) => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: linear-gradient(180deg, #87ceeb 0%, #1e90ff 100%);
-  opacity: 0.6;
+  background: linear-gradient(180deg, 
+    #87ceeb 0%, 
+    #6bb3ff 30%, 
+    #4a9eff 60%, 
+    #2d7dd2 100%);
+  opacity: 0.8;
+}
+
+/* 窗户高光效果 */
+.window-glass::after {
+  content: '';
+  position: absolute;
+  top: 10%;
+  left: 10%;
+  right: 10%;
+  height: 40%;
+  background: linear-gradient(180deg, 
+    rgba(255, 255, 255, 0.4) 0%, 
+    rgba(255, 255, 255, 0.1) 50%, 
+    transparent 100%);
+  border-radius: 50%;
 }
 
 .curtain-left,
@@ -658,39 +680,114 @@ const handleQuickPosition = (position) => {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 50%;
-  background: linear-gradient(90deg, #8b4513 0%, #a0522d 50%, #8b4513 100%);
-  transition: transform 0.5s ease;
-  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.3);
+  width: 52%;
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 1;
 }
 
+/* 窗帘主体 - 米白色，带有褶皱效果 */
 .curtain-left {
   left: 0;
-  transform-origin: left;
+  background: 
+    repeating-linear-gradient(
+      90deg,
+      #f5f5dc 0px,
+      #f0e68c 3px,
+      #f5f5dc 6px,
+      #fffacd 10px,
+      #f5f5dc 15px
+    ),
+    linear-gradient(90deg, 
+      rgba(255,255,255,0.3) 0%, 
+      rgba(255,255,255,0.1) 30%, 
+      rgba(0,0,0,0.05) 70%, 
+      rgba(0,0,0,0.1) 100%);
+  box-shadow: 
+    inset -15px 0 30px rgba(0, 0, 0, 0.15),
+    inset 0 0 20px rgba(255, 255, 255, 0.2);
 }
 
 .curtain-right {
   right: 0;
-  transform-origin: right;
+  background: 
+    repeating-linear-gradient(
+      90deg,
+      #f5f5dc 0px,
+      #fffacd 3px,
+      #f5f5dc 6px,
+      #f0e68c 10px,
+      #f5f5dc 15px
+    ),
+    linear-gradient(90deg, 
+      rgba(0,0,0,0.1) 0%, 
+      rgba(0,0,0,0.05) 30%, 
+      rgba(255,255,255,0.1) 70%, 
+      rgba(255,255,255,0.3) 100%);
+  box-shadow: 
+    inset 15px 0 30px rgba(0, 0, 0, 0.15),
+    inset 0 0 20px rgba(255, 255, 255, 0.2);
 }
 
-.curtain-left::before,
+/* 窗帘顶部装饰 - 罗马杆 */
+.curtain-left::after,
+.curtain-right::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 12px;
+  background: linear-gradient(180deg, #8b7355 0%, #6b5344 50%, #5a4636 100%);
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+/* 窗帘褶皱阴影效果 */
+.curtain-left::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 20px;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    rgba(0, 0, 0, 0.1) 50%, 
+    rgba(0, 0, 0, 0.2) 100%);
+}
+
 .curtain-right::before {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 10px;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
-}
-
-.curtain-left::before {
-  right: 0;
-}
-
-.curtain-right::before {
   left: 0;
+  width: 20px;
+  background: linear-gradient(270deg, 
+    transparent 0%, 
+    rgba(0, 0, 0, 0.1) 50%, 
+    rgba(0, 0, 0, 0.2) 100%);
+}
+
+/* 窗帘挂环 */
+.curtain-left .curtain-rings,
+.curtain-right .curtain-rings {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+}
+
+.curtain-ring {
+  width: 8px;
+  height: 8px;
+  background: linear-gradient(180deg, #d4d4d4 0%, #a0a0a0 100%);
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 /* 窗帘快捷按钮 */
