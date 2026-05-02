@@ -14,6 +14,13 @@ app.use(bodyParser.json());
 // 数据文件路径
 const ROOMS_DATA_PATH = path.join(__dirname, 'data', 'rooms.json');
 const ELECTRICITY_DATA_PATH = path.join(__dirname, 'data', 'electricity.json');
+const TIMERS_DATA_PATH = path.join(__dirname, 'data', 'timers.json');
+
+// 定时任务轮询间隔（毫秒）
+const TIMER_CHECK_INTERVAL = 1000;
+
+// 已执行的定时任务（用于去重，防止同一分钟内多次执行）
+const executedTimers = new Map();
 
 /**
  * 读取JSON文件
@@ -416,6 +423,240 @@ app.delete('/api/scenes/:id', (req, res) => {
     });
   }
 });
+
+/**
+ * GET /api/timers
+ * 获取所有定时任务
+ */
+app.get('/api/timers', (req, res) => {
+  try {
+    const data = readJsonFile(TIMERS_DATA_PATH);
+    res.json({
+      success: true,
+      data: data.timers
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '读取定时任务失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/timers
+ * 创建定时任务
+ * 请求体示例：
+ * {
+ *   "name": "早上起床",
+ *   "sceneId": "sleep",
+ *   "time": "07:00",
+ *   "enabled": true,
+ *   "days": [0, 1, 2, 3, 4, 5, 6]  // 0=周日, 1-5=周一到周五, 6=周六
+ * }
+ */
+app.post('/api/timers', (req, res) => {
+  try {
+    const { name, sceneId, time, enabled, days } = req.body;
+    
+    if (!name || !sceneId || !time) {
+      return res.status(400).json({
+        success: false,
+        message: '缺少必要参数：name、sceneId 或 time'
+      });
+    }
+
+    const data = readJsonFile(TIMERS_DATA_PATH);
+    
+    const newTimer = {
+      id: `timer-${Date.now()}`,
+      name: name,
+      sceneId: sceneId,
+      time: time,
+      enabled: enabled !== false,
+      days: days || [0, 1, 2, 3, 4, 5, 6],
+      createdAt: new Date().toISOString()
+    };
+
+    data.timers.push(newTimer);
+    writeJsonFile(TIMERS_DATA_PATH, data);
+
+    console.log(`[定时任务] 创建新任务: ${newTimer.name} - ${newTimer.time}`);
+
+    res.json({
+      success: true,
+      message: '定时任务创建成功',
+      data: newTimer
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '创建定时任务失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * DELETE /api/timers/:id
+ * 删除定时任务
+ */
+app.delete('/api/timers/:id', (req, res) => {
+  try {
+    const timerId = req.params.id;
+
+    const data = readJsonFile(TIMERS_DATA_PATH);
+    
+    const timerIndex = data.timers.findIndex(t => t.id === timerId);
+    if (timerIndex === -1) {
+      return res.status(404).json({
+        success: false,
+        message: '未找到指定定时任务'
+      });
+    }
+
+    const deletedTimer = data.timers[timerIndex];
+    data.timers.splice(timerIndex, 1);
+    writeJsonFile(TIMERS_DATA_PATH, data);
+
+    console.log(`[定时任务] 删除任务: ${deletedTimer.name}`);
+
+    res.json({
+      success: true,
+      message: '定时任务删除成功'
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '删除定时任务失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * 执行场景（内部函数，用于定时任务）
+ * @param {string} sceneId 场景ID
+ */
+async function executeSceneInternal(sceneId) {
+  try {
+    const data = readJsonFile(ROOMS_DATA_PATH);
+    
+    const scene = data.scenes.find(s => s.id === sceneId);
+    if (!scene) {
+      console.error(`[定时任务] 场景不存在: ${sceneId}`);
+      return false;
+    }
+
+    const actualRoomId = scene.isCustom ? scene.roomId : (data.rooms.length > 0 ? data.rooms[0].id : null);
+    
+    if (!actualRoomId) {
+      console.error(`[定时任务] 没有找到可用的房间`);
+      return false;
+    }
+
+    const room = data.rooms.find(r => r.id === actualRoomId);
+    if (!room) {
+      console.error(`[定时任务] 房间不存在: ${actualRoomId}`);
+      return false;
+    }
+
+    const updatedDevices = [];
+    
+    for (const action of scene.actions) {
+      let targetDevices = [];
+      
+      if (scene.isCustom && action.deviceId) {
+        const device = room.devices.find(d => d.id === action.deviceId);
+        if (device) {
+          targetDevices = [device];
+        }
+      } else {
+        targetDevices = room.devices.filter(d => d.type === action.deviceType);
+      }
+      
+      for (const device of targetDevices) {
+        if (device.type === 'light') {
+          if (action.status !== undefined) {
+            device.status = action.status;
+          }
+          if (action.brightness !== undefined) {
+            device.brightness = Math.max(0, Math.min(100, action.brightness));
+          }
+        } else if (device.type === 'ac') {
+          if (action.status !== undefined) {
+            device.status = action.status;
+          }
+          if (action.temperature !== undefined) {
+            device.temperature = Math.max(16, Math.min(30, action.temperature));
+          }
+          if (action.mode !== undefined) {
+            const validModes = ['cool', 'heat', 'fan', 'dry'];
+            if (validModes.includes(action.mode)) {
+              device.mode = action.mode;
+            }
+          }
+        } else if (device.type === 'curtain') {
+          if (action.position !== undefined) {
+            device.position = Math.max(0, Math.min(100, action.position));
+          }
+        }
+        
+        updatedDevices.push({ ...device });
+      }
+    }
+    
+    writeJsonFile(ROOMS_DATA_PATH, data);
+    
+    console.log(`[定时任务] 场景执行成功: ${scene.name}`);
+    return true;
+  } catch (error) {
+    console.error(`[定时任务] 场景执行失败:`, error.message);
+    return false;
+  }
+}
+
+/**
+ * 检查并执行定时任务
+ */
+function checkAndExecuteTimers() {
+  try {
+    const now = new Date();
+    const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const currentDay = now.getDay(); // 0=周日, 1-5=周一到周五, 6=周六
+    const currentMinuteKey = `${currentTime}-${currentDay}`;
+
+    const data = readJsonFile(TIMERS_DATA_PATH);
+    
+    for (const timer of data.timers) {
+      if (!timer.enabled) continue;
+      if (timer.time !== currentTime) continue;
+      if (!timer.days.includes(currentDay)) continue;
+      
+      const executedKey = `${timer.id}-${currentMinuteKey}`;
+      if (executedTimers.has(executedKey)) {
+        continue;
+      }
+      
+      executedTimers.set(executedKey, true);
+      
+      console.log(`[定时任务] 触发执行: ${timer.name} - ${timer.time}`);
+      
+      executeSceneInternal(timer.sceneId);
+      
+      setTimeout(() => {
+        executedTimers.delete(executedKey);
+      }, 90000);
+    }
+  } catch (error) {
+    console.error(`[定时任务] 检查定时任务失败:`, error.message);
+  }
+}
+
+// 启动定时任务轮询
+setInterval(checkAndExecuteTimers, TIMER_CHECK_INTERVAL);
+console.log(`[定时任务] 轮询已启动，间隔: ${TIMER_CHECK_INTERVAL}ms`);
 
 // 启动服务器
 app.listen(PORT, () => {

@@ -104,23 +104,294 @@
     <div v-if="device.type === 'curtain'" class="control-area">
       <div class="curtain-control">
         <div class="control-label">
-          <span>🪟 开合程度</span>
+          <span>📜 开合程度</span>
           <span class="value">{{ curtainStatusLabel }}</span>
         </div>
         
-        <!-- 窗帘可视化 -->
+        <!-- 窗帘可视化 - SVG版本 -->
         <div class="curtain-visual">
-          <div class="window-frame">
-            <div
-              class="curtain-left"
-              :style="curtainLeftStyle"
-            ></div>
-            <div
-              class="curtain-right"
-              :style="curtainRightStyle"
-            ></div>
-            <div class="window-glass"></div>
-          </div>
+          <svg
+            class="curtain-svg"
+            viewBox="0 0 220 140"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <defs>
+              <!-- 窗户背景渐变 -->
+              <linearGradient id="windowBg" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" style="stop-color:#87ceeb;stop-opacity:0.9" />
+                <stop offset="30%" style="stop-color:#6bb3ff;stop-opacity:0.9" />
+                <stop offset="60%" style="stop-color:#4a9eff;stop-opacity:0.9" />
+                <stop offset="100%" style="stop-color:#2d7dd2;stop-opacity:0.9" />
+              </linearGradient>
+              
+              <!-- 窗户高光 -->
+              <radialGradient id="windowHighlight" cx="50%" cy="20%" r="50%">
+                <stop offset="0%" style="stop-color:#ffffff;stop-opacity:0.3" />
+                <stop offset="100%" style="stop-color:#ffffff;stop-opacity:0" />
+              </radialGradient>
+              
+              <!-- 窗帘主颜色渐变 -->
+              <linearGradient id="curtainFabric" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" style="stop-color:#fff8dc" />
+                <stop offset="20%" style="stop-color:#faf0e6" />
+                <stop offset="50%" style="stop-color:#f5f5dc" />
+                <stop offset="80%" style="stop-color:#faf0e6" />
+                <stop offset="100%" style="stop-color:#fff8dc" />
+              </linearGradient>
+              
+              <!-- 窗帘左侧阴影渐变 -->
+              <linearGradient id="curtainLeftShade" x1="100%" y1="0%" x2="0%" y2="0%">
+                <stop offset="0%" style="stop-color:#000000;stop-opacity:0.25" />
+                <stop offset="40%" style="stop-color:#000000;stop-opacity:0.1" />
+                <stop offset="100%" style="stop-color:#000000;stop-opacity:0" />
+              </linearGradient>
+              
+              <!-- 窗帘右侧阴影渐变 -->
+              <linearGradient id="curtainRightShade" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" style="stop-color:#000000;stop-opacity:0.25" />
+                <stop offset="40%" style="stop-color:#000000;stop-opacity:0.1" />
+                <stop offset="100%" style="stop-color:#000000;stop-opacity:0" />
+              </linearGradient>
+              
+              <!-- 窗帘高光渐变 -->
+              <linearGradient id="curtainHighlight" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" style="stop-color:#ffffff;stop-opacity:0.15" />
+                <stop offset="50%" style="stop-color:#ffffff;stop-opacity:0.05" />
+                <stop offset="100%" style="stop-color:#000000;stop-opacity:0.05" />
+              </linearGradient>
+              
+              <!-- 层叠层阴影 - 用于收起时 -->
+              <linearGradient id="foldShade" x1="100%" y1="0%" x2="0%" y2="0%">
+                <stop offset="0%" style="stop-color:#000000;stop-opacity:0.3" />
+                <stop offset="100%" style="stop-color:#000000;stop-opacity:0" />
+              </linearGradient>
+              
+              <linearGradient id="foldShadeRight" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" style="stop-color:#000000;stop-opacity:0.3" />
+                <stop offset="100%" style="stop-color:#000000;stop-opacity:0" />
+              </linearGradient>
+              
+              <!-- 缝隙透光效果 -->
+              <linearGradient id="gapLight" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" style="stop-color:#87ceeb;stop-opacity:0.6" />
+                <stop offset="50%" style="stop-color:#e0f0ff;stop-opacity:0.9" />
+                <stop offset="100%" style="stop-color:#87ceeb;stop-opacity:0.6" />
+              </linearGradient>
+              
+              <!-- 罗马杆渐变 -->
+              <linearGradient id="rodGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" style="stop-color:#cd853f" />
+                <stop offset="40%" style="stop-color:#8b4513" />
+                <stop offset="100%" style="stop-color:#5a3510" />
+              </linearGradient>
+              
+              <!-- 挂环 -->
+              <radialGradient id="ringGradient" cx="50%" cy="30%" r="60%">
+                <stop offset="0%" style="stop-color:#e8e8e8" />
+                <stop offset="100%" style="stop-color:#a0a0a0" />
+              </radialGradient>
+              
+              <!-- 裁剪路径 -->
+              <clipPath id="leftCurtainClip">
+                <rect :x="-110" y="10" :width="curtainClipWidth" height="120" rx="0" />
+              </clipPath>
+              
+              <clipPath id="rightCurtainClip">
+                <rect :x="110" y="10" :width="curtainClipWidth" height="120" rx="0" />
+              </clipPath>
+            </defs>
+            
+            <!-- 窗户背景 -->
+            <rect x="4" y="4" width="212" height="132" rx="8" fill="#1a1a2e" />
+            <rect x="8" y="8" width="204" height="124" rx="6" fill="url(#windowBg)" />
+            <rect x="8" y="8" width="204" height="124" rx="6" fill="url(#windowHighlight)" />
+            
+            <!-- 窗户边框 -->
+            <rect x="4" y="4" width="212" height="132" rx="8" fill="none" stroke="#3d3d5c" stroke-width="4" />
+            
+            <!-- 罗马杆 -->
+            <rect x="2" y="6" width="216" height="10" rx="5" fill="url(#rodGradient)" />
+            <rect x="2" y="6" width="216" height="3" rx="1.5" fill="rgba(255,255,255,0.2)" />
+            
+            <!-- 挂环 -->
+            <g v-for="i in 12" :key="'ring-' + i">
+              <circle :cx="10 + (i-1) * 18.3" cy="11" r="3" fill="url(#ringGradient)" />
+              <circle :cx="10 + (i-1) * 18.3" cy="11" r="1.5" fill="#d0d0d0" />
+            </g>
+            
+            <!-- 左侧窗帘层叠层（收起时显示） -->
+            <g :transform="`translate(${leftFoldOffset}, 0)`">
+              <!-- 第1层（最内层） -->
+              <g :opacity="leftFoldOpacities[0]" style="transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94)">
+                <path
+                  :d="leftCurtainPath"
+                  fill="url(#curtainFabric)"
+                  :transform="`translate(${-leftFoldOffsets[0]}, 0) scaleX(0.95)`"
+                />
+                <path
+                  :d="leftCurtainPath"
+                  fill="url(#foldShade)"
+                  :transform="`translate(${-leftFoldOffsets[0]}, 0) scaleX(0.95)`"
+                />
+              </g>
+              
+              <!-- 第2层 -->
+              <g :opacity="leftFoldOpacities[1]" style="transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94)">
+                <path
+                  :d="leftCurtainPath"
+                  fill="url(#curtainFabric)"
+                  :transform="`translate(${-leftFoldOffsets[1]}, 0) scaleX(0.92)`"
+                />
+                <path
+                  :d="leftCurtainPath"
+                  fill="url(#foldShade)"
+                  :transform="`translate(${-leftFoldOffsets[1]}, 0) scaleX(0.92)`"
+                />
+              </g>
+              
+              <!-- 第3层（最外层） -->
+              <g :opacity="leftFoldOpacities[2]" style="transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94)">
+                <path
+                  :d="leftCurtainPath"
+                  fill="url(#curtainFabric)"
+                  :transform="`translate(${-leftFoldOffsets[2]}, 0) scaleX(0.88)`"
+                />
+                <path
+                  :d="leftCurtainPath"
+                  fill="url(#foldShade)"
+                  :transform="`translate(${-leftFoldOffsets[2]}, 0) scaleX(0.88)`"
+                />
+              </g>
+            </g>
+            
+            <!-- 右侧窗帘层叠层 -->
+            <g :transform="`translate(${rightFoldOffset}, 0)`">
+              <!-- 第1层（最内层） -->
+              <g :opacity="rightFoldOpacities[0]" style="transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94)">
+                <path
+                  :d="rightCurtainPath"
+                  fill="url(#curtainFabric)"
+                  :transform="`translate(${rightFoldOffsets[0]}, 0) scaleX(0.95)`"
+                />
+                <path
+                  :d="rightCurtainPath"
+                  fill="url(#foldShadeRight)"
+                  :transform="`translate(${rightFoldOffsets[0]}, 0) scaleX(0.95)`"
+                />
+              </g>
+              
+              <!-- 第2层 -->
+              <g :opacity="rightFoldOpacities[1]" style="transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94)">
+                <path
+                  :d="rightCurtainPath"
+                  fill="url(#curtainFabric)"
+                  :transform="`translate(${rightFoldOffsets[1]}, 0) scaleX(0.92)`"
+                />
+                <path
+                  :d="rightCurtainPath"
+                  fill="url(#foldShadeRight)"
+                  :transform="`translate(${rightFoldOffsets[1]}, 0) scaleX(0.92)`"
+                />
+              </g>
+              
+              <!-- 第3层（最外层） -->
+              <g :opacity="rightFoldOpacities[2]" style="transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94)">
+                <path
+                  :d="rightCurtainPath"
+                  fill="url(#curtainFabric)"
+                  :transform="`translate(${rightFoldOffsets[2]}, 0) scaleX(0.88)`"
+                />
+                <path
+                  :d="rightCurtainPath"
+                  fill="url(#foldShadeRight)"
+                  :transform="`translate(${rightFoldOffsets[2]}, 0) scaleX(0.88)`"
+                />
+              </g>
+            </g>
+            
+            <!-- 左侧主窗帘 -->
+            <g 
+              :transform="`translate(${leftTranslateX}, 0)`"
+              style="transition: transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94)"
+            >
+              <path
+                :d="leftCurtainPath"
+                fill="url(#curtainFabric)"
+              />
+              <path
+                :d="leftCurtainPath"
+                fill="url(#curtainHighlight)"
+              />
+              <path
+                :d="leftCurtainPath"
+                fill="url(#curtainLeftShade)"
+                opacity="0.6"
+              />
+              
+              <!-- 窗帘褶皱线条 -->
+              <g v-for="i in 8" :key="'left-fold-' + i" opacity="0.08">
+                <path
+                  :d="`M ${15 + (i-1) * 12} 16 Q ${15 + (i-1) * 12 + 3} ${60 + waveOffset(i)} ${15 + (i-1) * 12} 110`"
+                  stroke="#000000"
+                  stroke-width="2"
+                  fill="none"
+                />
+              </g>
+            </g>
+            
+            <!-- 右侧主窗帘 -->
+            <g 
+              :transform="`translate(${rightTranslateX}, 0)`"
+              style="transition: transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94)"
+            >
+              <path
+                :d="rightCurtainPath"
+                fill="url(#curtainFabric)"
+              />
+              <path
+                :d="rightCurtainPath"
+                fill="url(#curtainHighlight)"
+              />
+              <path
+                :d="rightCurtainPath"
+                fill="url(#curtainRightShade)"
+                opacity="0.6"
+              />
+              
+              <!-- 窗帘褶皱线条 -->
+              <g v-for="i in 8" :key="'right-fold-' + i" opacity="0.08">
+                <path
+                  :d="`M ${110 + (i-1) * 12} 16 Q ${110 + (i-1) * 12 - 3} ${60 + waveOffset(i)} ${110 + (i-1) * 12} 110`"
+                  stroke="#000000"
+                  stroke-width="2"
+                  fill="none"
+                />
+              </g>
+            </g>
+            
+            <!-- 中间缝隙透光效果（半开时） -->
+            <rect
+              v-if="gapWidth > 0 && gapWidth < 30"
+              :x="gapX"
+              y="16"
+              :width="gapWidth"
+              height="94"
+              fill="url(#gapLight)"
+              opacity="0.7"
+              style="transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94)"
+            />
+            
+            <!-- 闭合时中间的细微缝隙 -->
+            <line
+              v-if="gapWidth <= 2 && tempPosition < 100"
+              x1="110"
+              y1="16"
+              x2="110"
+              y2="110"
+              stroke="rgba(135, 206, 235, 0.3)"
+              stroke-width="2"
+            />
+          </svg>
         </div>
 
         <!-- 滑块控制 -->
@@ -274,6 +545,154 @@ const curtainRightStyle = computed(() => {
   return {
     transform: `translateX(${transform}%)`
   };
+});
+
+// 波浪偏移辅助函数（用于褶皱线条）
+const waveOffset = (index) => {
+  return Math.sin(index * 0.8) * 5;
+};
+
+// 左侧窗帘路径 - 波浪形下摆
+const leftCurtainPath = computed(() => {
+  const topY = 16;
+  const bottomY = 110;
+  const leftX = 8;
+  const rightX = 110;
+  
+  const waveAmplitude = 6;
+  const waveFrequency = 0.15;
+  
+  const points = [];
+  points.push(`M ${leftX} ${topY}`);
+  points.push(`L ${leftX} ${bottomY - 10}`);
+  
+  for (let x = leftX; x <= rightX; x += 4) {
+    const progress = (x - leftX) / (rightX - leftX);
+    const wave = Math.sin(x * waveFrequency + Math.PI * 0.3) * waveAmplitude;
+    const waveY = bottomY + wave;
+    points.push(`Q ${x + 2} ${waveY} ${x + 4} ${bottomY}`);
+  }
+  
+  points.push(`L ${rightX} ${topY}`);
+  points.push(`Z`);
+  
+  return points.join(' ');
+});
+
+// 右侧窗帘路径 - 波浪形下摆
+const rightCurtainPath = computed(() => {
+  const topY = 16;
+  const bottomY = 110;
+  const leftX = 110;
+  const rightX = 212;
+  
+  const waveAmplitude = 6;
+  const waveFrequency = 0.15;
+  
+  const points = [];
+  points.push(`M ${leftX} ${topY}`);
+  points.push(`L ${leftX} ${bottomY - 10}`);
+  
+  for (let x = leftX; x <= rightX; x += 4) {
+    const wave = Math.sin(x * waveFrequency) * waveAmplitude;
+    const waveY = bottomY + wave;
+    points.push(`Q ${x + 2} ${waveY} ${x + 4} ${bottomY}`);
+  }
+  
+  points.push(`L ${rightX} ${topY}`);
+  points.push(`Z`);
+  
+  return points.join(' ');
+});
+
+// 左侧窗帘位移
+// position: 0 = 全开（移到左侧）, position: 100 = 全关（在中间）
+const leftTranslateX = computed(() => {
+  const position = tempPosition.value;
+  const maxMove = -85;
+  return (position / 100) * maxMove;
+});
+
+// 右侧窗帘位移
+const rightTranslateX = computed(() => {
+  const position = tempPosition.value;
+  const maxMove = 85;
+  return (100 - position) / 100 * maxMove;
+});
+
+// 左侧层叠层的透明度
+const leftFoldOpacities = computed(() => {
+  const position = tempPosition.value;
+  const openRatio = position / 100;
+  
+  if (openRatio < 0.5) {
+    return [0, 0, 0];
+  }
+  
+  const fadeStart = 0.5;
+  const fadeEnd = 0.95;
+  
+  const calculateOpacity = (layerRatio) => {
+    const adjustedRatio = (openRatio - fadeStart) / (fadeEnd - fadeStart) - layerRatio * 0.1;
+    return Math.max(0, Math.min(1, adjustedRatio * 1.5));
+  };
+  
+  return [
+    calculateOpacity(0),
+    calculateOpacity(0.3),
+    calculateOpacity(0.6)
+  ];
+});
+
+// 右侧层叠层的透明度
+const rightFoldOpacities = computed(() => {
+  const position = tempPosition.value;
+  const openRatio = (100 - position) / 100;
+  
+  if (openRatio < 0.5) {
+    return [0, 0, 0];
+  }
+  
+  const fadeStart = 0.5;
+  const fadeEnd = 0.95;
+  
+  const calculateOpacity = (layerRatio) => {
+    const adjustedRatio = (openRatio - fadeStart) / (fadeEnd - fadeStart) - layerRatio * 0.1;
+    return Math.max(0, Math.min(1, adjustedRatio * 1.5));
+  };
+  
+  return [
+    calculateOpacity(0),
+    calculateOpacity(0.3),
+    calculateOpacity(0.6)
+  ];
+});
+
+// 左侧层叠层的位置偏移
+const leftFoldOffsets = computed(() => [8, 16, 24]);
+const rightFoldOffsets = computed(() => [-8, -16, -24]);
+
+// 左侧层叠层整体位移
+const leftFoldOffset = computed(() => {
+  return leftTranslateX.value;
+});
+
+// 右侧层叠层整体位移
+const rightFoldOffset = computed(() => {
+  return rightTranslateX.value;
+});
+
+// 缝隙宽度
+const gapWidth = computed(() => {
+  const position = tempPosition.value;
+  const leftEdge = 110 + leftTranslateX.value + 95;
+  const rightEdge = 110 + rightTranslateX.value;
+  return Math.max(0, rightEdge - leftEdge);
+});
+
+// 缝隙X位置
+const gapX = computed(() => {
+  return 110 + leftTranslateX.value + 95;
 });
 
 // 方法：切换开关状态

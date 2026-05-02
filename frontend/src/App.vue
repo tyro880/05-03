@@ -61,10 +61,52 @@
           />
         </div>
 
-        <!-- 右下角 ECharts 图表 -->
-        <div class="chart-container">
-          <div class="chart-title">📊 近7天用电量 (度)</div>
-          <div ref="chartRef" class="chart"></div>
+        <!-- 右侧面板 -->
+        <div class="right-panel">
+          <!-- 定时任务区域 -->
+          <div class="timer-container">
+            <div class="timer-header">
+              <div class="timer-title">⏰ 定时任务</div>
+              <button class="add-timer-btn" @click="openTimerModal">
+                <span class="plus-icon">+</span>
+              </button>
+            </div>
+            <div class="timer-list">
+              <div
+                v-for="timer in timers"
+                :key="timer.id"
+                class="timer-item"
+                :class="{ disabled: !timer.enabled }"
+              >
+                <div class="timer-info">
+                  <div class="timer-name">{{ timer.name }}</div>
+                  <div class="timer-details">
+                    <span class="timer-time">{{ timer.time }}</span>
+                    <span class="timer-scene">{{ getSceneName(timer.sceneId) }}</span>
+                  </div>
+                  <div class="timer-days">
+                    {{ formatDays(timer.days) }}
+                  </div>
+                </div>
+                <button 
+                  class="delete-timer-btn" 
+                  @click.stop="deleteTimer(timer)"
+                  title="删除"
+                >
+                  🗑️
+                </button>
+              </div>
+              <div v-if="timers.length === 0" class="timer-empty">
+                暂无定时任务，点击 + 添加
+              </div>
+            </div>
+          </div>
+
+          <!-- 右下角 ECharts 图表 -->
+          <div class="chart-container">
+            <div class="chart-title">📊 近7天用电量 (度)</div>
+            <div ref="chartRef" class="chart"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -77,21 +119,31 @@
       @close="closeModal"
       @submit="handleModalSubmit"
     />
+
+    <!-- 定时任务表单弹窗 -->
+    <TimerFormModal
+      :visible="timerModalVisible"
+      :scenes="scenes"
+      @close="closeTimerModal"
+      @submit="handleTimerSubmit"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, watch, nextTick, reactive } from 'vue';
 import * as echarts from 'echarts';
-import { roomApi, deviceApi, sceneApi, electricityApi } from './api';
+import { roomApi, deviceApi, sceneApi, electricityApi, timerApi } from './api';
 import DeviceCard from './components/DeviceCard.vue';
 import SceneFormModal from './components/SceneFormModal.vue';
+import TimerFormModal from './components/TimerFormModal.vue';
 
 const state = reactive({
   rooms: [],
   scenes: [],
   currentRoomId: 'living-room',
-  electricityData: []
+  electricityData: [],
+  timers: []
 });
 
 const chartRef = ref(null);
@@ -99,6 +151,8 @@ let chartInstance = null;
 
 const modalVisible = ref(false);
 const editingScene = ref(null);
+
+const timerModalVisible = ref(false);
 
 const currentRoomName = computed(() => {
   const room = state.rooms.find(r => r.id === state.currentRoomId);
@@ -148,6 +202,7 @@ const containerStyle = computed(() => {
 const rooms = computed(() => state.rooms);
 const scenes = computed(() => state.scenes);
 const currentRoomId = computed(() => state.currentRoomId);
+const timers = computed(() => state.timers);
 
 const getRoomIcon = (roomId) => {
   const icons = {
@@ -160,6 +215,113 @@ const getRoomIcon = (roomId) => {
 const selectRoom = (roomId) => {
   console.log('切换房间:', roomId);
   state.currentRoomId = roomId;
+};
+
+// 获取场景名称
+const getSceneName = (sceneId) => {
+  const scene = state.scenes.find(s => s.id === sceneId);
+  return scene ? scene.name : '未知场景';
+};
+
+// 格式化重复日期
+const formatDays = (days) => {
+  if (!days || days.length === 0) return '无';
+  
+  const allDays = [0, 1, 2, 3, 4, 5, 6];
+  const weekDays = [1, 2, 3, 4, 5];
+  const weekend = [0, 6];
+  
+  if (days.length === 7 && days.every(d => allDays.includes(d))) {
+    return '每天';
+  }
+  if (days.length === 5 && days.every(d => weekDays.includes(d))) {
+    return '工作日';
+  }
+  if (days.length === 2 && days.every(d => weekend.includes(d))) {
+    return '周末';
+  }
+  
+  const dayLabels = ['日', '一', '二', '三', '四', '五', '六'];
+  const sortedDays = [...days].sort((a, b) => a - b);
+  return '每周' + sortedDays.map(d => dayLabels[d]).join('、');
+};
+
+// 打开定时任务弹窗
+const openTimerModal = () => {
+  timerModalVisible.value = true;
+};
+
+// 关闭定时任务弹窗
+const closeTimerModal = () => {
+  timerModalVisible.value = false;
+};
+
+// 处理定时任务提交
+const handleTimerSubmit = async (timerData) => {
+  console.log('提交定时任务:', timerData);
+  
+  try {
+    const response = await timerApi.createTimer(timerData);
+    console.log('创建定时任务响应:', response.data);
+    
+    if (response.data.success) {
+      state.timers.push(response.data.data);
+      console.log('定时任务创建成功');
+      closeTimerModal();
+    } else {
+      console.error('定时任务创建失败:', response.data.message);
+    }
+  } catch (error) {
+    console.error('定时任务创建请求失败:', error);
+    if (error.response) {
+      console.error('响应数据:', error.response.data);
+    }
+  }
+};
+
+// 删除定时任务
+const deleteTimer = async (timer) => {
+  if (!confirm(`确定要删除定时任务"${timer.name}"吗？`)) {
+    return;
+  }
+
+  console.log('删除定时任务:', timer.id);
+  
+  try {
+    const response = await timerApi.deleteTimer(timer.id);
+    console.log('删除定时任务响应:', response.data);
+    
+    if (response.data.success) {
+      const index = state.timers.findIndex(t => t.id === timer.id);
+      if (index !== -1) {
+        state.timers.splice(index, 1);
+      }
+      console.log('定时任务删除成功');
+    } else {
+      console.error('定时任务删除失败:', response.data.message);
+    }
+  } catch (error) {
+    console.error('定时任务删除请求失败:', error);
+    if (error.response) {
+      console.error('响应数据:', error.response.data);
+    }
+  }
+};
+
+// 加载定时任务
+const loadTimers = async () => {
+  try {
+    console.log('请求 /api/timers...');
+    const response = await timerApi.getAllTimers();
+    console.log('timers 响应:', response.data);
+    
+    if (response.data.success) {
+      state.timers = response.data.data;
+      console.log('定时任务数据:', state.timers);
+    }
+  } catch (error) {
+    console.error('加载定时任务失败:', error);
+  }
 };
 
 const handleDeviceControl = async (deviceId, controlData) => {
@@ -415,6 +577,9 @@ onMounted(async () => {
     if (electricityResponse.data.success) {
       state.electricityData = electricityResponse.data.data;
     }
+
+    // 加载定时任务
+    await loadTimers();
 
     window.addEventListener('resize', () => {
       if (chartInstance) {
@@ -676,8 +841,162 @@ onMounted(async () => {
   background: rgba(102, 126, 234, 0.5);
 }
 
-.chart-container {
+.right-panel {
   width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.right-panel::-webkit-scrollbar {
+  width: 6px;
+}
+
+.right-panel::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 3px;
+}
+
+.right-panel::-webkit-scrollbar-thumb {
+  background: rgba(102, 126, 234, 0.3);
+  border-radius: 3px;
+}
+
+.timer-container {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 16px;
+  padding: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+}
+
+.timer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.timer-title {
+  color: #c0c0e0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.add-timer-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(102, 126, 234, 0.2);
+  border: 1px dashed rgba(102, 126, 234, 0.5);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.add-timer-btn:hover {
+  background: rgba(102, 126, 234, 0.3);
+  border-color: #667eea;
+}
+
+.timer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.timer-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 14px 16px;
+  background: rgba(102, 126, 234, 0.08);
+  border-radius: 10px;
+  border: 1px solid rgba(102, 126, 234, 0.2);
+  transition: all 0.2s;
+}
+
+.timer-item:hover {
+  background: rgba(102, 126, 234, 0.15);
+  border-color: rgba(102, 126, 234, 0.4);
+}
+
+.timer-item.disabled {
+  opacity: 0.5;
+}
+
+.timer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.timer-name {
+  color: #e0e0ff;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.timer-details {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.timer-time {
+  color: #667eea;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.timer-scene {
+  color: #a0a0c0;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.timer-days {
+  color: #8080a0;
+  font-size: 12px;
+}
+
+.delete-timer-btn {
+  background: none;
+  border: none;
+  color: #8080a0;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  transition: all 0.2s;
+  opacity: 0;
+}
+
+.timer-item:hover .delete-timer-btn {
+  opacity: 1;
+}
+
+.delete-timer-btn:hover {
+  background: rgba(245, 87, 108, 0.2);
+  color: #f5576c;
+}
+
+.timer-empty {
+  color: #606080;
+  font-size: 14px;
+  text-align: center;
+  padding: 20px;
+}
+
+.chart-container {
   background: rgba(255, 255, 255, 0.05);
   border-radius: 16px;
   padding: 20px;

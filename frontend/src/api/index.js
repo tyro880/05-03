@@ -66,6 +66,31 @@ export const sceneApi = {
   }
 };
 
+export const timerApi = {
+  /**
+   * 获取所有定时任务
+   */
+  getAllTimers() {
+    return api.get('/timers');
+  },
+
+  /**
+   * 创建定时任务
+   * @param {object} timerData 定时任务数据
+   */
+  createTimer(timerData) {
+    return api.post('/timers', timerData);
+  },
+
+  /**
+   * 删除定时任务
+   * @param {string} timerId 定时任务ID
+   */
+  deleteTimer(timerId) {
+    return api.delete(`/timers/${timerId}`);
+  }
+};
+
 export const electricityApi = {
   /**
    * 获取近7天用电量数据
