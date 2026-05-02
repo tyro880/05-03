@@ -537,11 +537,11 @@ app.delete('/api/timers/:id', (req, res) => {
 
 /**
  * PUT /api/device/:id/position
- * 更新设备坐标位置
+ * 更新设备坐标位置（使用相对坐标）
  * 请求体示例：
  * {
- *   "x": 100,
- *   "y": 150
+ *   "x": 0.5,      // 相对X坐标 (0-1)
+ *   "y": 0.5       // 相对Y坐标 (0-1)
  * }
  */
 app.put('/api/device/:id/position', (req, res) => {
@@ -566,9 +566,13 @@ app.put('/api/device/:id/position', (req, res) => {
         if (device.id === deviceId) {
           deviceFound = true;
           
-          // 更新设备坐标
-          device.x = x;
-          device.y = y;
+          // 更新设备相对坐标
+          device.relativeX = x;
+          device.relativeY = y;
+          
+          // 移除旧的绝对坐标字段（如果存在）
+          delete device.x;
+          delete device.y;
           
           updatedDevice = { ...device };
           break;
@@ -587,7 +591,7 @@ app.put('/api/device/:id/position', (req, res) => {
     // 保存更新后的数据
     writeJsonFile(ROOMS_DATA_PATH, data);
     
-    console.log(`[设备坐标] 更新设备位置: ${deviceId} -> (${x}, ${y})`);
+    console.log(`[设备坐标] 更新设备相对位置: ${deviceId} -> (${x}, ${y})`);
     
     res.json({
       success: true,

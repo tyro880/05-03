@@ -150,7 +150,9 @@ let canvasHeight = 0;
 // 交互状态
 const isDragging = ref(false);
 const draggedDevice = ref(null);
+const draggedDeviceRoomId = ref(null);
 const dragOffset = ref({ x: 0, y: 0 });
+const dragStartPos = ref({ x: 0, y: 0 });
 
 // 快捷控制浮层状态
 const showQuickControl = ref(false);
@@ -164,6 +166,9 @@ const tempBrightness = ref(0);
 const tempTemperature = ref(26);
 const tempMode = ref('cool');
 const tempPosition = ref(50);
+
+// 缓存的房间布局
+let cachedRoomLayout = [];
 
 // 空调模式配置
 const acModes = [
@@ -213,55 +218,44 @@ const initCanvas = () => {
   
   ctx = canvasRef.value.getContext('2d');
   
+  // 计算房间布局并缓存
+  cachedRoomLayout = calculateRoomLayout();
+  
+  // 确保所有设备都有相对坐标
+  ensureDeviceRelativePositions();
+  
   drawFloorPlan();
 };
 
-// 绘制户型图
-const drawFloorPlan = () => {
-  if (!ctx) return;
-  
-  // 清空画布
-  ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-  
-  // 绘制背景
-  ctx.fillStyle = 'rgba(15, 15, 35, 0.8)';
-  ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-  
-  // 绘制网格
-  drawGrid();
-  
-  // 绘制房间
-  const rooms = calculateRoomLayout();
-  rooms.forEach(room => drawRoom(room));
-  
-  // 绘制设备
+// 确保设备有相对坐标
+const ensureDeviceRelativePositions = () => {
   props.rooms.forEach(room => {
-    room.devices.forEach(device => {
-      drawDevice(device, room.id);
-    });
+    const roomLayout = cachedRoomLayout.find(r => r.id === room.id);
+    if (!roomLayout) return;
+    
+    const devices = room.devices;
+    const devicesWithoutPos = devices.filter(d => d.relativeX === undefined || d.relativeY === undefined);
+    
+    if (devicesWithoutPos.length > 0) {
+      // 为没有相对坐标的设备生成默认位置
+      const totalDevices = devices.length;
+      const cols = Math.ceil(Math.sqrt(totalDevices));
+      
+      devices.forEach((device, index) => {
+        if (device.relativeX === undefined || device.relativeY === undefined) {
+          const row = Math.floor(index / cols);
+          const col = index % cols;
+          
+          // 计算相对坐标（0.1-0.9范围，留出边距）
+          const relativeX = 0.15 + (col / Math.max(cols - 1, 1)) * 0.7;
+          const relativeY = 0.25 + (row / Math.max(Math.ceil(totalDevices / cols) - 1, 1)) * 0.55;
+          
+          device.relativeX = Math.max(0.1, Math.min(0.9, relativeX));
+          device.relativeY = Math.max(0.15, Math.min(0.85, relativeY));
+        }
+      });
+    }
   });
-};
-
-// 绘制网格
-const drawGrid = () => {
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-  ctx.lineWidth = 1;
-  
-  const gridSize = 40;
-  
-  for (let x = 0; x < canvasWidth; x += gridSize) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, canvasHeight);
-    ctx.stroke();
-  }
-  
-  for (let y = 0; y < canvasHeight; y += gridSize) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(canvasWidth, y);
-    ctx.stroke();
-  }
 };
 
 // 计算房间布局
@@ -289,6 +283,95 @@ const calculateRoomLayout = () => {
       height: roomHeight
     }
   ];
+};
+
+// 相对坐标转绝对坐标
+const relativeToAbsolute = (roomLayout, relativeX, relativeY) => {
+  // 设备图标半径和边距
+  const deviceRadius = 25;
+  const margin = deviceRadius + 10;
+  
+  // 计算有效绘制区域（减去边距）
+  const effectiveX = roomLayout.x + margin;
+  const effectiveY = roomLayout.y + margin;
+  const effectiveWidth = roomLayout.width - margin * 2;
+  const effectiveHeight = roomLayout.height - margin * 2;
+  
+  return {
+    x: effectiveX + relativeX * effectiveWidth,
+    y: effectiveY + relativeY * effectiveHeight
+  };
+};
+
+// 绝对坐标转相对坐标
+const absoluteToRelative = (roomLayout, absoluteX, absoluteY) => {
+  const deviceRadius = 25;
+  const margin = deviceRadius + 10;
+  
+  const effectiveX = roomLayout.x + margin;
+  const effectiveY = roomLayout.y + margin;
+  const effectiveWidth = roomLayout.width - margin * 2;
+  const effectiveHeight = roomLayout.height - margin * 2;
+  
+  // 限制在0-1范围内
+  let relativeX = (absoluteX - effectiveX) / effectiveWidth;
+  let relativeY = (absoluteY - effectiveY) / effectiveHeight;
+  
+  // 确保在有效范围内
+  relativeX = Math.max(0, Math.min(1, relativeX));
+  relativeY = Math.max(0, Math.min(1, relativeY));
+  
+  return { relativeX, relativeY };
+};
+
+// 绘制户型图
+const drawFloorPlan = () => {
+  if (!ctx) return;
+  
+  // 清空画布
+  ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+  
+  // 绘制背景
+  ctx.fillStyle = 'rgba(15, 15, 35, 0.8)';
+  ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+  
+  // 绘制网格
+  drawGrid();
+  
+  // 绘制房间
+  cachedRoomLayout.forEach(room => drawRoom(room));
+  
+  // 绘制设备 - 按roomId过滤，每个房间只绘制自己的设备
+  props.rooms.forEach(room => {
+    const roomLayout = cachedRoomLayout.find(r => r.id === room.id);
+    if (!roomLayout) return;
+    
+    room.devices.forEach(device => {
+      drawDevice(device, roomLayout);
+    });
+  });
+};
+
+// 绘制网格
+const drawGrid = () => {
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+  ctx.lineWidth = 1;
+  
+  const gridSize = 40;
+  
+  for (let x = 0; x < canvasWidth; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvasHeight);
+    ctx.stroke();
+  }
+  
+  for (let y = 0; y < canvasHeight; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvasWidth, y);
+    ctx.stroke();
+  }
 };
 
 // 绘制单个房间
@@ -320,18 +403,32 @@ const drawRoom = (room) => {
 };
 
 // 绘制设备
-const drawDevice = (device, roomId) => {
-  const x = device.x || 100;
-  const y = device.y || 100;
+const drawDevice = (device, roomLayout) => {
+  // 检查是否是正在拖拽的设备
+  let absX, absY;
+  
+  if (isDragging.value && draggedDevice.value && draggedDevice.value.id === device.id) {
+    // 使用拖拽中的临时位置
+    absX = draggedDevice.value.tempX || device.x;
+    absY = draggedDevice.value.tempY || device.y;
+  } else {
+    // 将相对坐标转换为绝对坐标
+    const relX = device.relativeX !== undefined ? device.relativeX : 0.5;
+    const relY = device.relativeY !== undefined ? device.relativeY : 0.5;
+    const absPos = relativeToAbsolute(roomLayout, relX, relY);
+    absX = absPos.x;
+    absY = absPos.y;
+  }
+  
   const radius = 25;
   
   // 检查设备状态
   const isOnline = device.type === 'curtain' || device.status;
-  const isDraggingThis = draggedDevice.value && draggedDevice.value.id === device.id;
+  const isDraggingThis = isDragging.value && draggedDevice.value && draggedDevice.value.id === device.id;
   
   // 绘制设备背景圆
   ctx.beginPath();
-  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.arc(absX, absY, radius, 0, Math.PI * 2);
   
   if (isDraggingThis) {
     ctx.fillStyle = 'rgba(102, 126, 234, 0.8)';
@@ -354,12 +451,12 @@ const drawDevice = (device, roomId) => {
   ctx.font = '24px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(deviceIcons[device.type] || '📱', x, y);
+  ctx.fillText(deviceIcons[device.type] || '📱', absX, absY);
   
   // 绘制设备名称（小字体）
   ctx.font = '11px sans-serif';
   ctx.fillStyle = isOnline ? '#e0e0ff' : '#8080a0';
-  ctx.fillText(device.name, x, y + radius + 15);
+  ctx.fillText(device.name, absX, absY + radius + 15);
 };
 
 // 获取房间图标
@@ -382,19 +479,32 @@ const handleMouseDown = (event) => {
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
   
+  // 记录点击起始位置
+  dragStartPos.value = { x, y };
+  
   // 检查是否点击了设备
   const clickedDevice = findDeviceAt(x, y);
   
   if (clickedDevice) {
-    // 检查是点击还是准备拖拽
-    // 记录拖拽起始位置
     isDragging.value = true;
-    draggedDevice.value = clickedDevice.device;
-    selectedDeviceRoomId.value = clickedDevice.roomId;
-    dragOffset.value = {
-      x: x - (clickedDevice.device.x || 100),
-      y: y - (clickedDevice.device.y || 100)
-    };
+    draggedDevice.value = { ...clickedDevice.device };
+    draggedDeviceRoomId.value = clickedDevice.roomId;
+    
+    // 获取设备当前绝对位置
+    const roomLayout = cachedRoomLayout.find(r => r.id === clickedDevice.roomId);
+    if (roomLayout) {
+      const relX = clickedDevice.device.relativeX !== undefined ? clickedDevice.device.relativeX : 0.5;
+      const relY = clickedDevice.device.relativeY !== undefined ? clickedDevice.device.relativeY : 0.5;
+      const absPos = relativeToAbsolute(roomLayout, relX, relY);
+      
+      draggedDevice.value.tempX = absPos.x;
+      draggedDevice.value.tempY = absPos.y;
+      
+      dragOffset.value = {
+        x: x - absPos.x,
+        y: y - absPos.y
+      };
+    }
   } else {
     // 检查是否点击了房间
     const clickedRoom = findRoomAt(x, y);
@@ -408,16 +518,27 @@ const handleMouseMove = (event) => {
   if (!isDragging.value || !draggedDevice.value) return;
   
   const rect = canvasRef.value.getBoundingClientRect();
-  const x = event.clientX - rect.left - dragOffset.value.x;
-  const y = event.clientY - rect.top - dragOffset.value.y;
+  let x = event.clientX - rect.left - dragOffset.value.x;
+  let y = event.clientY - rect.top - dragOffset.value.y;
   
-  // 限制在Canvas范围内
-  const clampedX = Math.max(30, Math.min(canvasWidth - 30, x));
-  const clampedY = Math.max(30, Math.min(canvasHeight - 30, y));
+  // 限制在所属房间范围内
+  const roomLayout = cachedRoomLayout.find(r => r.id === draggedDeviceRoomId.value);
+  if (roomLayout) {
+    const deviceRadius = 25;
+    const margin = deviceRadius + 10;
+    
+    const minX = roomLayout.x + margin;
+    const maxX = roomLayout.x + roomLayout.width - margin;
+    const minY = roomLayout.y + margin;
+    const maxY = roomLayout.y + roomLayout.height - margin;
+    
+    x = Math.max(minX, Math.min(maxX, x));
+    y = Math.max(minY, Math.min(maxY, y));
+  }
   
-  // 更新拖拽中的设备位置（本地临时）
-  draggedDevice.value.x = clampedX;
-  draggedDevice.value.y = clampedY;
+  // 更新拖拽中的临时位置
+  draggedDevice.value.tempX = x;
+  draggedDevice.value.tempY = y;
   
   // 重新绘制
   drawFloorPlan();
@@ -432,38 +553,81 @@ const handleMouseUp = async (event) => {
   
   // 检查是拖拽还是点击
   const moveDistance = Math.sqrt(
-    Math.pow(x - (draggedDevice.value?.x || 0) - dragOffset.value.x, 2) +
-    Math.pow(y - (draggedDevice.value?.y || 0) - dragOffset.value.y, 2)
+    Math.pow(x - dragStartPos.value.x, 2) +
+    Math.pow(y - dragStartPos.value.y, 2)
   );
   
-  if (isDragging.value && draggedDevice.value && moveDistance > 5) {
+  if (draggedDevice.value && moveDistance > 5) {
     // 是拖拽操作，保存位置
-    try {
-      await deviceApi.updateDevicePosition(
-        draggedDevice.value.id,
-        draggedDevice.value.x,
-        draggedDevice.value.y
+    const roomLayout = cachedRoomLayout.find(r => r.id === draggedDeviceRoomId.value);
+    
+    if (roomLayout) {
+      // 将绝对坐标转换为相对坐标
+      const { relativeX, relativeY } = absoluteToRelative(
+        roomLayout,
+        draggedDevice.value.tempX,
+        draggedDevice.value.tempY
       );
-      console.log('设备位置已保存:', draggedDevice.value.id, draggedDevice.value.x, draggedDevice.value.y);
-    } catch (error) {
-      console.error('保存设备位置失败:', error);
+      
+      try {
+        // 保存到后端 - 我们需要更新原始设备对象的相对坐标
+        // 首先找到原始设备
+        const room = props.rooms.find(r => r.id === draggedDeviceRoomId.value);
+        if (room) {
+          const originalDevice = room.devices.find(d => d.id === draggedDevice.value.id);
+          if (originalDevice) {
+            // 更新相对坐标
+            originalDevice.relativeX = relativeX;
+            originalDevice.relativeY = relativeY;
+            
+            // 调用API保存位置（使用相对坐标）
+            await deviceApi.updateDevicePosition(
+              draggedDevice.value.id,
+              relativeX,
+              relativeY
+            );
+            console.log('设备位置已保存:', draggedDevice.value.id, 'relativeX:', relativeX, 'relativeY:', relativeY);
+          }
+        }
+      } catch (error) {
+        console.error('保存设备位置失败:', error);
+      }
     }
   } else if (draggedDevice.value && moveDistance <= 5) {
     // 是点击操作，打开快捷控制浮层
-    openQuickControl(draggedDevice.value, selectedDeviceRoomId.value, x, y);
+    openQuickControl(draggedDevice.value, draggedDeviceRoomId.value, x, y);
   }
   
   isDragging.value = false;
   draggedDevice.value = null;
+  draggedDeviceRoomId.value = null;
   drawFloorPlan();
 };
 
 // 查找坐标处的设备
 const findDeviceAt = (x, y) => {
   for (const room of props.rooms) {
+    const roomLayout = cachedRoomLayout.find(r => r.id === room.id);
+    if (!roomLayout) continue;
+    
     for (const device of room.devices) {
-      const dx = x - (device.x || 100);
-      const dy = y - (device.y || 100);
+      // 检查是否是正在拖拽的设备
+      let absX, absY;
+      
+      if (isDragging.value && draggedDevice.value && draggedDevice.value.id === device.id) {
+        absX = draggedDevice.value.tempX;
+        absY = draggedDevice.value.tempY;
+      } else {
+        // 转换相对坐标到绝对坐标
+        const relX = device.relativeX !== undefined ? device.relativeX : 0.5;
+        const relY = device.relativeY !== undefined ? device.relativeY : 0.5;
+        const absPos = relativeToAbsolute(roomLayout, relX, relY);
+        absX = absPos.x;
+        absY = absPos.y;
+      }
+      
+      const dx = x - absX;
+      const dy = y - absY;
       const distance = Math.sqrt(dx * dx + dy * dy);
       
       if (distance <= 30) {
@@ -476,8 +640,7 @@ const findDeviceAt = (x, y) => {
 
 // 查找坐标处的房间
 const findRoomAt = (x, y) => {
-  const rooms = calculateRoomLayout();
-  for (const room of rooms) {
+  for (const room of cachedRoomLayout) {
     if (x >= room.x && x <= room.x + room.width &&
         y >= room.y && y <= room.y + room.height) {
       return room;
@@ -585,6 +748,7 @@ const getCurtainStatusLabel = () => {
 // 监听房间数据变化，重绘
 watch(() => props.rooms, () => {
   nextTick(() => {
+    ensureDeviceRelativePositions();
     drawFloorPlan();
   });
 }, { deep: true });
