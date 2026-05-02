@@ -412,7 +412,7 @@
             class="quick-btn"
             @click="handleQuickPosition(0)"
           >
-            全开
+            全关
           </button>
           <button
             class="quick-btn"
@@ -424,7 +424,7 @@
             class="quick-btn"
             @click="handleQuickPosition(100)"
           >
-            全关
+            全开
           </button>
         </div>
       </div>
@@ -488,10 +488,12 @@ const deviceTypeLabel = computed(() => {
 });
 
 // 计算属性：窗帘状态标签
+// 逻辑：0% = 全关，50% = 半开，100% = 全开
 const curtainStatusLabel = computed(() => {
   const pos = props.device.position;
-  if (pos === 0) return '全开';
-  if (pos === 100) return '全关';
+  if (pos === 0) return '全关';
+  if (pos === 100) return '全开';
+  if (pos === 50) return '半开';
   return `${pos}%`;
 });
 
@@ -606,24 +608,26 @@ const rightCurtainPath = computed(() => {
 });
 
 // 左侧窗帘位移
-// position: 0 = 全开（移到左侧）, position: 100 = 全关（在中间）
+// 逻辑：position 0 = 全关（不移，在原位闭合）, position 100 = 全开（向左移出100像素）
 const leftTranslateX = computed(() => {
   const position = tempPosition.value;
-  const maxMove = -85;
+  const maxMove = -100;
   return (position / 100) * maxMove;
 });
 
 // 右侧窗帘位移
+// 逻辑：position 0 = 全关（不移，在原位闭合）, position 100 = 全开（向右移出100像素）
 const rightTranslateX = computed(() => {
   const position = tempPosition.value;
-  const maxMove = 85;
-  return (100 - position) / 100 * maxMove;
+  const maxMove = 100;
+  return (position / 100) * maxMove;
 });
 
 // 左侧层叠层的透明度
+// 逻辑：position 越大（越打开），层叠层越明显
 const leftFoldOpacities = computed(() => {
   const position = tempPosition.value;
-  const openRatio = position / 100;
+  const openRatio = position / 100;  // position 越大，越打开
   
   if (openRatio < 0.5) {
     return [0, 0, 0];
@@ -645,9 +649,10 @@ const leftFoldOpacities = computed(() => {
 });
 
 // 右侧层叠层的透明度
+// 逻辑：与左侧相同，position 越大（越打开），层叠层越明显
 const rightFoldOpacities = computed(() => {
   const position = tempPosition.value;
-  const openRatio = (100 - position) / 100;
+  const openRatio = position / 100;  // 与左侧相同
   
   if (openRatio < 0.5) {
     return [0, 0, 0];
@@ -683,16 +688,28 @@ const rightFoldOffset = computed(() => {
 });
 
 // 缝隙宽度
+// 逻辑：只在半开状态显示缝隙，全关和全开时不显示
 const gapWidth = computed(() => {
   const position = tempPosition.value;
-  const leftEdge = 110 + leftTranslateX.value + 95;
+  
+  // 左窗帘右边缘 = 初始右边界 110 + 位移
+  const leftEdge = 110 + leftTranslateX.value;
+  // 右窗帘左边缘 = 初始左边界 110 + 位移
   const rightEdge = 110 + rightTranslateX.value;
-  return Math.max(0, rightEdge - leftEdge);
+  const gap = rightEdge - leftEdge;
+  
+  // 全关（position 0-5）和全开（position 95-100）时不显示缝隙
+  if (position <= 5 || position >= 95) {
+    return 0;
+  }
+  
+  return Math.max(0, gap);
 });
 
 // 缝隙X位置
 const gapX = computed(() => {
-  return 110 + leftTranslateX.value + 95;
+  // 左窗帘右边缘
+  return 110 + leftTranslateX.value;
 });
 
 // 方法：切换开关状态
