@@ -8,22 +8,28 @@
           "id": "light-living-1",
           "type": "light",
           "name": "主灯",
-          "status": false,
-          "brightness": 36
+          "status": true,
+          "brightness": 36,
+          "x": 150,
+          "y": 80
         },
         {
           "id": "ac-living-1",
           "type": "ac",
           "name": "客厅空调",
-          "status": false,
+          "status": true,
           "temperature": 26,
-          "mode": "dry"
+          "mode": "dry",
+          "x": 280,
+          "y": 120
         },
         {
           "id": "curtain-living-1",
           "type": "curtain",
           "name": "客厅窗帘",
-          "position": 0
+          "position": 61,
+          "x": 80,
+          "y": 160
         }
       ]
     },
@@ -36,7 +42,9 @@
           "type": "light",
           "name": "卧室灯",
           "status": true,
-          "brightness": 100
+          "brightness": 100,
+          "x": 150,
+          "y": 260
         },
         {
           "id": "ac-bedroom-1",
@@ -44,13 +52,17 @@
           "name": "卧室空调",
           "status": true,
           "temperature": 27,
-          "mode": "dry"
+          "mode": "dry",
+          "x": 280,
+          "y": 300
         },
         {
           "id": "curtain-bedroom-1",
           "type": "curtain",
           "name": "卧室窗帘",
-          "position": 100
+          "position": 100,
+          "x": 80,
+          "y": 340
         }
       ]
     }

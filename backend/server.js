@@ -536,6 +536,74 @@ app.delete('/api/timers/:id', (req, res) => {
 });
 
 /**
+ * PUT /api/device/:id/position
+ * 更新设备坐标位置
+ * 请求体示例：
+ * {
+ *   "x": 100,
+ *   "y": 150
+ * }
+ */
+app.put('/api/device/:id/position', (req, res) => {
+  try {
+    const deviceId = req.params.id;
+    const { x, y } = req.body;
+    
+    if (x === undefined || y === undefined) {
+      return res.status(400).json({
+        success: false,
+        message: '缺少必要参数：x 或 y'
+      });
+    }
+
+    const data = readJsonFile(ROOMS_DATA_PATH);
+    let deviceFound = false;
+    let updatedDevice = null;
+    
+    // 遍历所有房间查找设备
+    for (const room of data.rooms) {
+      for (const device of room.devices) {
+        if (device.id === deviceId) {
+          deviceFound = true;
+          
+          // 更新设备坐标
+          device.x = x;
+          device.y = y;
+          
+          updatedDevice = { ...device };
+          break;
+        }
+      }
+      if (deviceFound) break;
+    }
+    
+    if (!deviceFound) {
+      return res.status(404).json({
+        success: false,
+        message: '未找到指定设备'
+      });
+    }
+    
+    // 保存更新后的数据
+    writeJsonFile(ROOMS_DATA_PATH, data);
+    
+    console.log(`[设备坐标] 更新设备位置: ${deviceId} -> (${x}, ${y})`);
+    
+    res.json({
+      success: true,
+      message: '设备坐标更新成功',
+      data: updatedDevice
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '更新设备坐标失败',
+      error: error.message
+    });
+  }
+});
+
+/**
  * 执行场景（内部函数，用于定时任务）
  * @param {string} sceneId 场景ID
  */
@@ -663,8 +731,9 @@ app.listen(PORT, () => {
   console.log(`智能家居后端服务器已启动`);
   console.log(`服务器地址: http://localhost:${PORT}`);
   console.log(`API接口:`);
-  console.log(`  GET  /api/rooms           - 获取房间及设备状态`);
+  console.log(`  GET  /api/rooms              - 获取房间及设备状态`);
   console.log(`  POST /api/device/:id/control - 控制设备`);
-  console.log(`  POST /api/scene/:id       - 执行场景`);
-  console.log(`  GET  /api/electricity     - 获取用电量数据`);
+  console.log(`  PUT  /api/device/:id/position - 更新设备坐标`);
+  console.log(`  POST /api/scene/:id          - 执行场景`);
+  console.log(`  GET  /api/electricity        - 获取用电量数据`);
 });

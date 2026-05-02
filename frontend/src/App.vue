@@ -1,21 +1,17 @@
 <template>
   <div class="app-container" :style="containerStyle">
-    <!-- 左侧房间导航 -->
+    <!-- 左侧户型图 -->
     <div class="sidebar">
       <div class="sidebar-header">
-        <h2>🏠 智能家居</h2>
+        <h2>🏠 户型图</h2>
       </div>
-      <div class="room-list">
-        <div
-          v-for="room in rooms"
-          :key="room.id"
-          class="room-item"
-          :class="{ active: currentRoomId === room.id }"
-          @click="selectRoom(room.id)"
-        >
-          <span class="room-icon">{{ getRoomIcon(room.id) }}</span>
-          <span class="room-name">{{ room.name }}</span>
-        </div>
+      <div class="floor-plan-wrapper">
+        <FloorPlan
+          :rooms="rooms"
+          :current-room-id="currentRoomId"
+          @select-room="selectRoom"
+          @control-device="handleDeviceControl"
+        />
       </div>
     </div>
 
@@ -137,6 +133,7 @@ import { roomApi, deviceApi, sceneApi, electricityApi, timerApi } from './api';
 import DeviceCard from './components/DeviceCard.vue';
 import SceneFormModal from './components/SceneFormModal.vue';
 import TimerFormModal from './components/TimerFormModal.vue';
+import FloorPlan from './components/FloorPlan.vue';
 
 const state = reactive({
   rooms: [],
@@ -607,7 +604,7 @@ onMounted(async () => {
 }
 
 .sidebar {
-  width: 240px;
+  width: 320px;
   background: linear-gradient(180deg, #16213e 0%, #0f0f23 100%);
   display: flex;
   flex-direction: column;
@@ -625,43 +622,10 @@ onMounted(async () => {
   font-weight: 600;
 }
 
-.room-list {
-  padding: 16px 12px;
+.floor-plan-wrapper {
   flex: 1;
-}
-
-.room-item {
-  display: flex;
-  align-items: center;
-  padding: 14px 16px;
-  margin-bottom: 8px;
-  border-radius: 10px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.room-item:hover {
-  background: rgba(102, 126, 234, 0.1);
-}
-
-.room-item.active {
-  background: linear-gradient(90deg, rgba(102, 126, 234, 0.2) 0%, rgba(118, 75, 162, 0.1) 100%);
-  border-left: 3px solid #667eea;
-}
-
-.room-icon {
-  font-size: 24px;
-  margin-right: 12px;
-}
-
-.room-name {
-  color: #c0c0e0;
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.room-item.active .room-name {
-  color: #e0e0ff;
+  padding: 12px;
+  overflow: hidden;
 }
 
 .main-content {

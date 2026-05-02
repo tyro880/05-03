@@ -27,6 +27,16 @@ export const deviceApi = {
    */
   controlDevice(deviceId, controlData) {
     return api.post(`/device/${deviceId}/control`, controlData);
+  },
+  
+  /**
+   * 更新设备坐标位置
+   * @param {string} deviceId 设备ID
+   * @param {number} x X坐标
+   * @param {number} y Y坐标
+   */
+  updateDevicePosition(deviceId, x, y) {
+    return api.put(`/device/${deviceId}/position`, { x, y });
   }
 };
 
