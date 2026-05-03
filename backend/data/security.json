@@ -1,0 +1,117 @@
+{
+  "isArmed": true,
+  "armedAt": 1777792937996,
+  "disarmedAt": null,
+  "sensors": [
+    {
+      "id": "door-front",
+      "name": "前门门磁",
+      "type": "door_sensor",
+      "location": "前门",
+      "online": true,
+      "triggered": false,
+      "lastTriggeredAt": 1777793011143
+    },
+    {
+      "id": "window-sensor",
+      "name": "窗户门磁",
+      "type": "window_sensor",
+      "location": "客厅窗户",
+      "online": true,
+      "triggered": false,
+      "lastTriggeredAt": 1777793009564
+    },
+    {
+      "id": "camera-living",
+      "name": "客厅摄像头",
+      "type": "camera",
+      "location": "客厅",
+      "online": true,
+      "triggered": true,
+      "lastTriggeredAt": 1777793055710
+    },
+    {
+      "id": "motion-hallway",
+      "name": "走廊人体感应",
+      "type": "motion_sensor",
+      "location": "走廊",
+      "online": true,
+      "triggered": false,
+      "lastTriggeredAt": 1777793039770
+    }
+  ],
+  "alarmRecords": [
+    {
+      "id": "alarm-1777793039770",
+      "deviceId": "motion-hallway",
+      "deviceName": "走廊人体感应",
+      "message": "人体感应触发",
+      "timestamp": 1777793039770,
+      "timeStr": "15:23"
+    },
+    {
+      "id": "alarm-1777793014930",
+      "deviceId": "motion-hallway",
+      "deviceName": "走廊人体感应",
+      "message": "人体感应触发",
+      "timestamp": 1777793014930,
+      "timeStr": "15:23"
+    },
+    {
+      "id": "alarm-1777793011143",
+      "deviceId": "door-front",
+      "deviceName": "前门门磁",
+      "message": "前门门磁打开",
+      "timestamp": 1777793011143,
+      "timeStr": "15:23"
+    },
+    {
+      "id": "alarm-1777793009564",
+      "deviceId": "window-sensor",
+      "deviceName": "窗户门磁",
+      "message": "窗户门磁打开",
+      "timestamp": 1777793009564,
+      "timeStr": "15:23"
+    },
+    {
+      "id": "alarm-1777793003419",
+      "deviceId": "motion-hallway",
+      "deviceName": "走廊人体感应",
+      "message": "人体感应触发",
+      "timestamp": 1777793003419,
+      "timeStr": "15:23"
+    },
+    {
+      "id": "alarm-1777793001709",
+      "deviceId": "door-front",
+      "deviceName": "前门门磁",
+      "message": "前门门磁打开",
+      "timestamp": 1777793001709,
+      "timeStr": "15:23"
+    },
+    {
+      "id": "alarm-1777792999050",
+      "deviceId": "window-sensor",
+      "deviceName": "窗户门磁",
+      "message": "窗户门磁打开",
+      "timestamp": 1777792999050,
+      "timeStr": "15:23"
+    },
+    {
+      "id": "alarm-1777792992773",
+      "deviceId": "window-sensor",
+      "deviceName": "窗户门磁",
+      "message": "窗户门磁打开",
+      "timestamp": 1777792992773,
+      "timeStr": "15:23"
+    },
+    {
+      "id": "alarm-1777792985953",
+      "deviceId": "door-front",
+      "deviceName": "前门门磁",
+      "message": "前门门磁打开",
+      "timestamp": 1777792985953,
+      "timeStr": "15:23"
+    }
+  ]
+}
