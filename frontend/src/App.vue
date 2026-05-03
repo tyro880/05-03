@@ -18,6 +18,14 @@
         </button>
         <button
           class="nav-item"
+          :class="{ 'is-active': currentView === 'security' }"
+          @click="currentView = 'security'"
+        >
+          <span class="nav-icon">🛡️</span>
+          <span class="nav-label">安防中心</span>
+        </button>
+        <button
+          class="nav-item"
           :class="{ 'is-active': currentView === 'energy' }"
           @click="currentView = 'energy'"
         >
@@ -259,6 +267,12 @@
       </div>
     </div>
 
+    <!-- 安防中心页面 -->
+    <SecurityCenter
+      v-if="currentView === 'security'"
+      @go-back="currentView = 'home'"
+    />
+
     <!-- 能耗分析页面 -->
     <EnergyAnalysis
       v-if="currentView === 'energy'"
@@ -272,6 +286,7 @@ import { ref, computed, onMounted, watch, nextTick, reactive, onUnmounted } from
 import * as echarts from 'echarts';
 import { roomApi, deviceApi, sceneApi, electricityApi, timerApi, deviceStatusApi, logsApi } from './api';
 import EnergyAnalysis from './components/EnergyAnalysis.vue';
+import SecurityCenter from './components/SecurityCenter.vue';
 import DeviceCard from './components/DeviceCard.vue';
 import SceneFormModal from './components/SceneFormModal.vue';
 import TimerFormModal from './components/TimerFormModal.vue';
@@ -280,7 +295,7 @@ import FloorPlan from './components/FloorPlan.vue';
 // 状态刷新间隔（毫秒）
 const STATUS_REFRESH_INTERVAL = 5000;
 
-// 当前视图：'home' | 'energy'
+// 当前视图：'home' | 'security' | 'energy'
 const currentView = ref('home');
 
 const state = reactive({

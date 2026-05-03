@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = 'http://localhost:3000/api';
+const API_BASE_URL = 'http://localhost:4000/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -143,6 +143,44 @@ export const energyApi = {
    */
   getEnergyAnalysis() {
     return api.get('/energy/analysis');
+  }
+};
+
+export const securityApi = {
+  /**
+   * 获取安防状态
+   */
+  getStatus() {
+    return api.get('/security/status');
+  },
+
+  /**
+   * 布防
+   */
+  arm() {
+    return api.post('/security/arm');
+  },
+
+  /**
+   * 撤防
+   */
+  disarm() {
+    return api.post('/security/disarm');
+  },
+
+  /**
+   * 模拟传感器触发
+   * @param {string} deviceId 设备ID
+   */
+  simulateTrigger(deviceId) {
+    return api.post(`/security/simulate/${deviceId}`);
+  },
+
+  /**
+   * 解除报警
+   */
+  dismissAlarm() {
+    return api.post('/security/dismiss-alarm');
   }
 };
 

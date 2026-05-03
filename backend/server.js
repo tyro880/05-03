@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const app = express();
-const PORT = 3000;
+const PORT = 4000;
 
 // 中间件配置
 app.use(cors());
@@ -24,9 +24,281 @@ app.get('/', (req, res) => {
 const ROOMS_DATA_PATH = path.join(__dirname, 'data', 'rooms.json');
 const ELECTRICITY_DATA_PATH = path.join(__dirname, 'data', 'electricity.json');
 const TIMERS_DATA_PATH = path.join(__dirname, 'data', 'timers.json');
+const SECURITY_DATA_PATH = path.join(__dirname, 'data', 'security.json');
 
 // 定时任务轮询间隔（毫秒）
 const TIMER_CHECK_INTERVAL = 1000;
+
+// ============================================
+// 安防监控模块
+// ============================================
+
+// 安防状态
+let securityState = {
+  isArmed: false,
+  armedAt: null,
+  disarmedAt: null,
+  armingCountdown: 0,
+  isAlarmActive: false,
+  alarmTriggeredAt: null,
+  alarmTriggeredBy: null,
+  sensors: [],
+  alarmRecords: []
+};
+
+// 布防倒计时定时器
+let armingTimer = null;
+
+/**
+ * 初始化安防状态
+ */
+function initSecurityState() {
+  try {
+    const data = readJsonFile(SECURITY_DATA_PATH);
+    
+    securityState.isArmed = data.isArmed || false;
+    securityState.armedAt = data.armedAt || null;
+    securityState.disarmedAt = data.disarmedAt || null;
+    securityState.sensors = data.sensors || [];
+    securityState.alarmRecords = data.alarmRecords || [];
+    securityState.isAlarmActive = false;
+    securityState.alarmTriggeredAt = null;
+    securityState.alarmTriggeredBy = null;
+    securityState.armingCountdown = 0;
+    
+    console.log('[安防模块] 状态已初始化，布防状态:', securityState.isArmed);
+    console.log('[安防模块] 传感器数量:', securityState.sensors.length);
+  } catch (error) {
+    console.error('[安防模块] 初始化失败:', error.message);
+  }
+}
+
+/**
+ * 保存安防状态到文件
+ */
+function saveSecurityState() {
+  try {
+    const data = {
+      isArmed: securityState.isArmed,
+      armedAt: securityState.armedAt,
+      disarmedAt: securityState.disarmedAt,
+      sensors: securityState.sensors,
+      alarmRecords: securityState.alarmRecords
+    };
+    
+    writeJsonFile(SECURITY_DATA_PATH, data);
+    console.log('[安防模块] 状态已保存');
+  } catch (error) {
+    console.error('[安防模块] 保存状态失败:', error.message);
+  }
+}
+
+/**
+ * 添加报警记录
+ * @param {string} deviceId 设备ID
+ * @param {string} deviceName 设备名称
+ * @param {string} message 消息
+ */
+function addAlarmRecord(deviceId, deviceName, message) {
+  const now = Date.now();
+  const date = new Date(now);
+  const timeStr = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  
+  const record = {
+    id: `alarm-${now}`,
+    deviceId: deviceId,
+    deviceName: deviceName,
+    message: message,
+    timestamp: now,
+    timeStr: timeStr
+  };
+  
+  securityState.alarmRecords.unshift(record);
+  
+  // 最多保留100条记录
+  if (securityState.alarmRecords.length > 100) {
+    securityState.alarmRecords = securityState.alarmRecords.slice(0, 100);
+  }
+  
+  saveSecurityState();
+  
+  console.log(`[安防模块] 添加报警记录: ${message}`);
+}
+
+/**
+ * 布防
+ */
+function armSecurity() {
+  if (securityState.isArmed) {
+    return { success: false, message: '系统已处于布防状态' };
+  }
+  
+  // 清除可能存在的倒计时
+  if (armingTimer) {
+    clearInterval(armingTimer);
+    armingTimer = null;
+  }
+  
+  // 开始30秒倒计时
+  securityState.armingCountdown = 30;
+  
+  armingTimer = setInterval(() => {
+    securityState.armingCountdown--;
+    console.log(`[安防模块] 布防倒计时: ${securityState.armingCountdown}秒`);
+    
+    if (securityState.armingCountdown <= 0) {
+      clearInterval(armingTimer);
+      armingTimer = null;
+      
+      // 倒计时结束，正式布防
+      securityState.isArmed = true;
+      securityState.armedAt = Date.now();
+      securityState.armingCountdown = 0;
+      
+      // 重置所有传感器触发状态
+      for (const sensor of securityState.sensors) {
+        sensor.triggered = false;
+      }
+      
+      saveSecurityState();
+      console.log('[安防模块] 系统已布防');
+    }
+  }, 1000);
+  
+  return {
+    success: true,
+    message: '布防倒计时开始，30秒后系统将正式布防',
+    countdown: 30
+  };
+}
+
+/**
+ * 撤防
+ */
+function disarmSecurity() {
+  // 清除倒计时
+  if (armingTimer) {
+    clearInterval(armingTimer);
+    armingTimer = null;
+  }
+  
+  securityState.isArmed = false;
+  securityState.disarmedAt = Date.now();
+  securityState.armingCountdown = 0;
+  securityState.isAlarmActive = false;
+  securityState.alarmTriggeredAt = null;
+  securityState.alarmTriggeredBy = null;
+  
+  // 重置所有传感器触发状态
+  for (const sensor of securityState.sensors) {
+    sensor.triggered = false;
+  }
+  
+  saveSecurityState();
+  
+  console.log('[安防模块] 系统已撤防');
+  
+  return {
+    success: true,
+    message: '系统已撤防'
+  };
+}
+
+/**
+ * 模拟传感器触发
+ * @param {string} deviceId 设备ID
+ */
+function simulateSensorTrigger(deviceId) {
+  const sensor = securityState.sensors.find(s => s.id === deviceId);
+  
+  if (!sensor) {
+    return { success: false, message: '未找到指定传感器' };
+  }
+  
+  // 更新传感器状态
+  sensor.triggered = true;
+  sensor.lastTriggeredAt = Date.now();
+  
+  console.log(`[安防模块] 传感器触发: ${sensor.name}`);
+  
+  // 如果系统已布防且不是摄像头（摄像头不触发报警），则触发报警
+  if (securityState.isArmed && sensor.type !== 'camera') {
+    securityState.isAlarmActive = true;
+    securityState.alarmTriggeredAt = Date.now();
+    securityState.alarmTriggeredBy = {
+      id: sensor.id,
+      name: sensor.name,
+      type: sensor.type
+    };
+    
+    // 添加报警记录
+    let message = '';
+    if (sensor.type === 'door_sensor') {
+      message = `${sensor.name}打开`;
+    } else if (sensor.type === 'window_sensor') {
+      message = `${sensor.name}打开`;
+    } else if (sensor.type === 'motion_sensor') {
+      message = '人体感应触发';
+    }
+    
+    addAlarmRecord(sensor.id, sensor.name, message);
+    
+    console.log(`[安防模块] 报警触发! 设备: ${sensor.name}`);
+  }
+  
+  saveSecurityState();
+  
+  return {
+    success: true,
+    message: `传感器"${sensor.name}"已触发`,
+    sensor: sensor,
+    alarmTriggered: securityState.isAlarmActive
+  };
+}
+
+/**
+ * 获取安防状态
+ */
+function getSecurityStatus() {
+  return {
+    isArmed: securityState.isArmed,
+    armedAt: securityState.armedAt,
+    disarmedAt: securityState.disarmedAt,
+    armingCountdown: securityState.armingCountdown,
+    isAlarmActive: securityState.isAlarmActive,
+    alarmTriggeredAt: securityState.alarmTriggeredAt,
+    alarmTriggeredBy: securityState.alarmTriggeredBy,
+    sensors: securityState.sensors,
+    alarmRecords: securityState.alarmRecords
+  };
+}
+
+/**
+ * 解除报警
+ */
+function dismissAlarm() {
+  if (!securityState.isAlarmActive) {
+    return { success: false, message: '当前没有活跃的报警' };
+  }
+  
+  securityState.isAlarmActive = false;
+  securityState.alarmTriggeredAt = null;
+  securityState.alarmTriggeredBy = null;
+  
+  // 重置所有传感器触发状态
+  for (const sensor of securityState.sensors) {
+    sensor.triggered = false;
+  }
+  
+  saveSecurityState();
+  
+  console.log('[安防模块] 报警已解除');
+  
+  return {
+    success: true,
+    message: '报警已解除'
+  };
+}
 
 // 已执行的定时任务（用于去重，防止同一分钟内多次执行）
 const executedTimers = new Map();
@@ -1353,8 +1625,142 @@ app.get('/api/energy/analysis', (req, res) => {
   }
 });
 
+// ============================================
+// 安防监控模块 API 接口
+// ============================================
+
+/**
+ * GET /api/security/status
+ * 返回布防状态和传感器列表
+ */
+app.get('/api/security/status', (req, res) => {
+  try {
+    const status = getSecurityStatus();
+    
+    res.json({
+      success: true,
+      data: status
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '获取安防状态失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/security/arm
+ * 布防
+ */
+app.post('/api/security/arm', (req, res) => {
+  try {
+    const result = armSecurity();
+    
+    res.json({
+      success: result.success,
+      message: result.message,
+      data: {
+        countdown: result.countdown
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '布防失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/security/disarm
+ * 撤防
+ */
+app.post('/api/security/disarm', (req, res) => {
+  try {
+    const result = disarmSecurity();
+    
+    res.json({
+      success: result.success,
+      message: result.message
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '撤防失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/security/simulate/:deviceId
+ * 手动模拟传感器触发
+ */
+app.post('/api/security/simulate/:deviceId', (req, res) => {
+  try {
+    const deviceId = req.params.deviceId;
+    const result = simulateSensorTrigger(deviceId);
+    
+    if (!result.success) {
+      return res.status(404).json({
+        success: false,
+        message: result.message
+      });
+    }
+    
+    res.json({
+      success: true,
+      message: result.message,
+      data: {
+        sensor: result.sensor,
+        alarmTriggered: result.alarmTriggered
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '模拟传感器触发失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/security/dismiss-alarm
+ * 解除报警
+ */
+app.post('/api/security/dismiss-alarm', (req, res) => {
+  try {
+    const result = dismissAlarm();
+    
+    if (!result.success) {
+      return res.status(400).json({
+        success: false,
+        message: result.message
+      });
+    }
+    
+    res.json({
+      success: true,
+      message: result.message
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '解除报警失败',
+      error: error.message
+    });
+  }
+});
+
 // 启动服务器
 app.listen(PORT, () => {
+  // 初始化安防状态
+  initSecurityState();
+  
   console.log(`智能家居后端服务器已启动`);
   console.log(`服务器地址: http://localhost:${PORT}`);
   console.log(`API接口:`);
@@ -1367,4 +1773,10 @@ app.listen(PORT, () => {
   console.log(`  POST /api/device/:id/simulate - 模拟设备离线/恢复`);
   console.log(`  GET  /api/logs               - 获取操作日志`);
   console.log(`  GET  /api/energy/analysis    - 获取能耗分析数据`);
+  console.log(`  --- 安防模块接口 ---`);
+  console.log(`  GET  /api/security/status    - 获取安防状态`);
+  console.log(`  POST /api/security/arm       - 布防`);
+  console.log(`  POST /api/security/disarm    - 撤防`);
+  console.log(`  POST /api/security/simulate/:deviceId - 模拟传感器触发`);
+  console.log(`  POST /api/security/dismiss-alarm - 解除报警`);
 });

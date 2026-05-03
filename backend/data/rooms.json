@@ -15,15 +15,15 @@
           "id": "ac-living-1",
           "type": "ac",
           "name": "客厅空调",
-          "status": true,
+          "status": false,
           "temperature": 26,
-          "mode": "heat"
+          "mode": "fan"
         },
         {
           "id": "curtain-living-1",
           "type": "curtain",
           "name": "客厅窗帘",
-          "position": 50
+          "position": 100
         }
       ]
     },
@@ -35,7 +35,7 @@
           "id": "light-bedroom-1",
           "type": "light",
           "name": "卧室灯",
-          "status": true,
+          "status": false,
           "brightness": 98
         },
         {
