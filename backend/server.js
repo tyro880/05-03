@@ -217,15 +217,29 @@ function simulateDeviceStatus(deviceId, simulateOffline) {
   if (!status) return false;
   
   if (simulateOffline) {
-    // 模拟离线：添加到模拟离线集合，重置连续失败次数以便下次心跳直接标记离线
+    // 模拟离线：添加到模拟离线集合，并立即标记为离线
     simulatedOfflineDevices.add(deviceId);
     
-    console.log(`[模拟离线] 设备 ${deviceId} 已设置为模拟离线`);
+    // 立即标记为离线（手动模拟不需要等待连续失败）
+    if (status.online) {
+      status.online = false;
+      status.offlineSince = Date.now();
+      addOperationLog('offline', deviceId, status.deviceName, status.roomName);
+      console.log(`[模拟离线] 设备 ${deviceId} 已标记为离线`);
+    }
   } else {
-    // 恢复：从模拟离线集合中移除
+    // 恢复：从模拟离线集合中移除，并立即恢复在线
     simulatedOfflineDevices.delete(deviceId);
     
-    console.log(`[模拟恢复] 设备 ${deviceId} 已从模拟离线中恢复`);
+    // 立即恢复在线
+    if (!status.online) {
+      status.online = true;
+      status.consecutiveFailures = 0;
+      status.lastSeen = Date.now();
+      status.offlineSince = null;
+      addOperationLog('online', deviceId, status.deviceName, status.roomName);
+      console.log(`[模拟恢复] 设备 ${deviceId} 已恢复在线`);
+    }
   }
   
   return true;
@@ -1073,6 +1087,272 @@ initDeviceStatus();
 setInterval(performHeartbeatCheck, HEARTBEAT_INTERVAL);
 console.log(`[心跳机制] 轮询已启动，间隔: ${HEARTBEAT_INTERVAL}ms`);
 
+/**
+ * 生成近30天用电趋势数据
+ * 基于现有数据扩展
+ */
+function generate30DayTrendData() {
+  const baseData = readJsonFile(ELECTRICITY_DATA_PATH).data;
+  const today = new Date();
+  const result = [];
+  
+  for (let i = 29; i >= 0; i--) {
+    const date = new Date(today);
+    date.setDate(date.getDate() - i);
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const dateStr = `${month}-${day}`;
+    
+    const baseIndex = baseData.findIndex(item => item.date === dateStr);
+    let usage;
+    if (baseIndex !== -1) {
+      usage = baseData[baseIndex].usage;
+    } else {
+      usage = 3 + Math.random() * 2.5;
+    }
+    
+    result.push({
+      date: dateStr,
+      usage: Math.round(usage * 100) / 100
+    });
+  }
+  
+  return result;
+}
+
+/**
+ * 生成各房间用电占比数据
+ * 基于房间设备数量和类型进行估算
+ */
+function generateRoomEnergyUsage() {
+  const roomsData = readJsonFile(ROOMS_DATA_PATH).rooms;
+  const totalUsage = 100;
+  
+  const deviceTypeWeights = {
+    ac: 5,
+    light: 2,
+    curtain: 0.5
+  };
+  
+  const roomUsage = [];
+  let totalWeight = 0;
+  
+  for (const room of roomsData) {
+    let roomWeight = 0;
+    for (const device of room.devices) {
+      roomWeight += deviceTypeWeights[device.type] || 1;
+    }
+    totalWeight += roomWeight;
+    roomUsage.push({
+      id: room.id,
+      name: room.name,
+      weight: roomWeight
+    });
+  }
+  
+  const result = roomUsage.map(room => ({
+    name: room.name,
+    value: Math.round((room.weight / totalWeight) * totalUsage * 100) / 100
+  }));
+  
+  const sum = result.reduce((acc, item) => acc + item.value, 0);
+  if (sum !== totalUsage) {
+    result[result.length - 1].value = Math.round((totalUsage - (sum - result[result.length - 1].value)) * 100) / 100;
+  }
+  
+  return result;
+}
+
+/**
+ * 生成设备能耗排行榜
+ */
+function generateDeviceEnergyRanking() {
+  const roomsData = readJsonFile(ROOMS_DATA_PATH).rooms;
+  const devices = [];
+  
+  const deviceTypeEnergy = {
+    ac: { name: '空调', icon: '❄️', baseEnergy: 1.5 },
+    light: { name: '灯光', icon: '💡', baseEnergy: 0.3 },
+    curtain: { name: '窗帘', icon: '📜', baseEnergy: 0.05 }
+  };
+  
+  for (const room of roomsData) {
+    for (const device of room.devices) {
+      const typeInfo = deviceTypeEnergy[device.type] || { name: '未知', icon: '📱', baseEnergy: 0.5 };
+      const onlineFactor = device.status ? 1 : 0.3;
+      const energy = Math.round(typeInfo.baseEnergy * onlineFactor * (0.8 + Math.random() * 0.4) * 100) / 100;
+      
+      devices.push({
+        id: device.id,
+        name: device.name,
+        roomName: room.name,
+        type: device.type,
+        typeName: typeInfo.name,
+        icon: typeInfo.icon,
+        energy: energy,
+        status: device.status || false
+      });
+    }
+  }
+  
+  devices.sort((a, b) => b.energy - a.energy);
+  return devices;
+}
+
+/**
+ * 节能建议算法
+ * 根据能耗数据生成节能建议
+ */
+function generateEnergySavingTips() {
+  const tips = [];
+  const roomsData = readJsonFile(ROOMS_DATA_PATH).rooms;
+  
+  let acCount = 0;
+  let activeACCount = 0;
+  let lightCount = 0;
+  let activeLightCount = 0;
+  let totalDevices = 0;
+  let activeDevices = 0;
+  
+  for (const room of roomsData) {
+    for (const device of room.devices) {
+      totalDevices++;
+      
+      if (device.status) {
+        activeDevices++;
+      }
+      
+      if (device.type === 'ac') {
+        acCount++;
+        if (device.status) {
+          activeACCount++;
+          
+          if (device.temperature && device.temperature < 24) {
+            tips.push({
+              type: 'warning',
+              icon: '🌡️',
+              title: '空调温度过低',
+              description: `检测到空调温度设置为${device.temperature}℃，建议设置在24-26℃之间以节约能源。`,
+              priority: 'high'
+            });
+          }
+          
+          if (device.temperature && device.temperature > 27) {
+            tips.push({
+              type: 'info',
+              icon: '🌡️',
+              title: '空调温度较高',
+              description: `检测到空调温度设置为${device.temperature}℃，冬季建议设置在20-24℃之间。`,
+              priority: 'medium'
+            });
+          }
+        }
+      }
+      
+      if (device.type === 'light') {
+        lightCount++;
+        if (device.status) {
+          activeLightCount++;
+          
+          if (device.brightness && device.brightness > 80) {
+            tips.push({
+              type: 'info',
+              icon: '💡',
+              title: '灯光亮度过高',
+              description: `检测到灯光明度为${device.brightness}%，适当降低亮度可以节约能源。`,
+              priority: 'low'
+            });
+          }
+        }
+      }
+    }
+  }
+  
+  if (acCount > 0) {
+    const acRatio = acCount > 0 ? (activeACCount / acCount) * 100 : 0;
+    
+    if (acRatio > 50) {
+      tips.push({
+        type: 'warning',
+        icon: '⚡',
+        title: '空调使用率过高',
+        description: `当前有${activeACCount}/${acCount}台空调正在运行，空调能耗占比较大。建议适当关闭不使用的空调。`,
+        priority: 'high'
+      });
+    }
+  }
+  
+  if (activeDevices === totalDevices && totalDevices > 3) {
+    tips.push({
+      type: 'info',
+      icon: '✅',
+      title: '所有设备均在运行',
+      description: `当前所有${totalDevices}台设备均在运行中。建议关闭不需要使用的设备以节约能源。`,
+      priority: 'medium'
+    });
+  }
+  
+  if (tips.length === 0) {
+    tips.push({
+      type: 'success',
+      icon: '🎉',
+      title: '能耗状态良好',
+      description: '当前设备使用状态合理，继续保持良好的节能习惯！',
+      priority: 'low'
+    });
+  }
+  
+  const priorityOrder = { high: 0, medium: 1, low: 2 };
+  tips.sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
+  
+  return tips;
+}
+
+/**
+ * GET /api/energy/analysis
+ * 获取能耗分析数据
+ */
+app.get('/api/energy/analysis', (req, res) => {
+  try {
+    const roomUsage = generateRoomEnergyUsage();
+    const trendData = generate30DayTrendData();
+    const deviceRanking = generateDeviceEnergyRanking();
+    const energyTips = generateEnergySavingTips();
+    
+    const totalUsage = deviceRanking.reduce((sum, device) => sum + device.energy, 0);
+    const todayUsage = trendData[trendData.length - 1]?.usage || 0;
+    const yesterdayUsage = trendData[trendData.length - 2]?.usage || 0;
+    const usageChange = yesterdayUsage > 0 
+      ? Math.round(((todayUsage - yesterdayUsage) / yesterdayUsage) * 100 * 10) / 10 
+      : 0;
+    
+    const analysisData = {
+      summary: {
+        totalUsage: Math.round(totalUsage * 100) / 100,
+        todayUsage: todayUsage,
+        usageChange: usageChange,
+        activeDevices: deviceRanking.filter(d => d.status).length,
+        totalDevices: deviceRanking.length
+      },
+      roomUsage: roomUsage,
+      trendData: trendData,
+      deviceRanking: deviceRanking,
+      energyTips: energyTips
+    };
+    
+    res.json({
+      success: true,
+      data: analysisData
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '获取能耗分析数据失败',
+      error: error.message
+    });
+  }
+});
+
 // 启动服务器
 app.listen(PORT, () => {
   console.log(`智能家居后端服务器已启动`);
@@ -1086,4 +1366,5 @@ app.listen(PORT, () => {
   console.log(`  GET  /api/devices/status     - 获取所有设备在线状态`);
   console.log(`  POST /api/device/:id/simulate - 模拟设备离线/恢复`);
   console.log(`  GET  /api/logs               - 获取操作日志`);
+  console.log(`  GET  /api/energy/analysis    - 获取能耗分析数据`);
 });

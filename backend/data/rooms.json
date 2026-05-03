@@ -43,14 +43,16 @@
           "type": "ac",
           "name": "卧室空调",
           "status": true,
-          "temperature": 27,
-          "mode": "dry"
+          "temperature": 28,
+          "mode": "heat",
+          "relativeX": 0.8283783783783784,
+          "relativeY": 0.15873533246414603
         },
         {
           "id": "curtain-bedroom-1",
           "type": "curtain",
           "name": "卧室窗帘",
-          "position": 100
+          "position": 0
         }
       ]
     }

@@ -137,4 +137,13 @@ export const logsApi = {
   }
 };
 
+export const energyApi = {
+  /**
+   * 获取能耗分析数据
+   */
+  getEnergyAnalysis() {
+    return api.get('/energy/analysis');
+  }
+};
+
 export default api;

@@ -1,11 +1,33 @@
 <template>
   <div class="app-container" :style="containerStyle">
-    <!-- 左侧户型图 -->
+    <!-- 左侧导航 -->
     <div class="sidebar">
       <div class="sidebar-header">
-        <h2>🏠 户型图</h2>
+        <h2>🏠 智能家居</h2>
       </div>
-      <div class="floor-plan-wrapper">
+      
+      <!-- 导航菜单 -->
+      <div class="nav-menu">
+        <button
+          class="nav-item"
+          :class="{ 'is-active': currentView === 'home' }"
+          @click="currentView = 'home'"
+        >
+          <span class="nav-icon">🏠</span>
+          <span class="nav-label">首页</span>
+        </button>
+        <button
+          class="nav-item"
+          :class="{ 'is-active': currentView === 'energy' }"
+          @click="currentView = 'energy'"
+        >
+          <span class="nav-icon">📊</span>
+          <span class="nav-label">能耗分析</span>
+        </button>
+      </div>
+      
+      <!-- 户型图区域（仅首页显示） -->
+      <div v-if="currentView === 'home'" class="floor-plan-wrapper">
         <FloorPlan
           :rooms="rooms"
           :current-room-id="currentRoomId"
@@ -16,7 +38,7 @@
     </div>
 
     <!-- 主内容区域 -->
-    <div class="main-content">
+    <div class="main-content" v-if="currentView === 'home'">
       <!-- 顶部场景按钮 -->
       <div class="header">
         <div class="room-title">
@@ -236,6 +258,12 @@
         </div>
       </div>
     </div>
+
+    <!-- 能耗分析页面 -->
+    <EnergyAnalysis
+      v-if="currentView === 'energy'"
+      @go-back="currentView = 'home'"
+    />
   </div>
 </template>
 
@@ -243,6 +271,7 @@
 import { ref, computed, onMounted, watch, nextTick, reactive, onUnmounted } from 'vue';
 import * as echarts from 'echarts';
 import { roomApi, deviceApi, sceneApi, electricityApi, timerApi, deviceStatusApi, logsApi } from './api';
+import EnergyAnalysis from './components/EnergyAnalysis.vue';
 import DeviceCard from './components/DeviceCard.vue';
 import SceneFormModal from './components/SceneFormModal.vue';
 import TimerFormModal from './components/TimerFormModal.vue';
@@ -250,6 +279,9 @@ import FloorPlan from './components/FloorPlan.vue';
 
 // 状态刷新间隔（毫秒）
 const STATUS_REFRESH_INTERVAL = 5000;
+
+// 当前视图：'home' | 'energy'
+const currentView = ref('home');
 
 const state = reactive({
   rooms: [],
@@ -289,6 +321,11 @@ const currentRoomDevices = computed(() => {
 });
 
 const containerStyle = computed(() => {
+  // 能耗分析页面使用固定背景色
+  if (currentView.value === 'energy') {
+    return { backgroundColor: '#1a1a2e' };
+  }
+  
   const room = state.rooms.find(r => r.id === state.currentRoomId);
   if (!room) {
     return { backgroundColor: '#1a1a2e' };
@@ -955,6 +992,50 @@ onUnmounted(() => {
   color: #e0e0ff;
   font-size: 20px;
   font-weight: 600;
+}
+
+.nav-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 12px;
+  border-bottom: 1px solid #2a2a4a;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-align: left;
+}
+
+.nav-item:hover {
+  background: rgba(102, 126, 234, 0.1);
+}
+
+.nav-item.is-active {
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.2) 0%, rgba(118, 75, 162, 0.2) 100%);
+  border: 1px solid rgba(102, 126, 234, 0.3);
+}
+
+.nav-icon {
+  font-size: 20px;
+}
+
+.nav-label {
+  color: #a0a0c0;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.nav-item.is-active .nav-label {
+  color: #e0e0ff;
 }
 
 .floor-plan-wrapper {
