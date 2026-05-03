@@ -170,6 +170,11 @@ const tempPosition = ref(50);
 // 缓存的房间布局
 let cachedRoomLayout = [];
 
+// 闪烁状态 - 用于离线设备闪烁效果
+const blinkState = ref(true);
+let blinkTimer = null;
+const BLINK_INTERVAL = 500; // 闪烁间隔，毫秒
+
 // 空调模式配置
 const acModes = [
   { value: 'cool', label: '制冷', icon: '❄️' },
@@ -422,8 +427,9 @@ const drawDevice = (device, roomLayout) => {
   
   const radius = 25;
   
-  // 检查设备状态
-  const isOnline = device.type === 'curtain' || device.status;
+  // 检查设备在线状态（从后端心跳机制获取）
+  // device.online 为 false 时表示离线，undefined 或 true 表示在线
+  const isDeviceOnline = device.online !== false;
   const isDraggingThis = isDragging.value && draggedDevice.value && draggedDevice.value.id === device.id;
   
   // 绘制设备背景圆
@@ -434,18 +440,35 @@ const drawDevice = (device, roomLayout) => {
     ctx.fillStyle = 'rgba(102, 126, 234, 0.8)';
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 3;
-  } else if (isOnline) {
+  } else if (isDeviceOnline) {
+    // 在线设备：绿色
     ctx.fillStyle = 'rgba(34, 197, 94, 0.8)';
     ctx.strokeStyle = '#22c55e';
     ctx.lineWidth = 2;
   } else {
-    ctx.fillStyle = 'rgba(128, 128, 160, 0.6)';
-    ctx.strokeStyle = '#8080a0';
-    ctx.lineWidth = 2;
+    // 离线设备：红色，带闪烁效果
+    // 闪烁时在亮红色和暗红色之间切换
+    if (blinkState.value) {
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.8)';
+      ctx.strokeStyle = '#ef4444';
+    } else {
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.4)';
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.5)';
+    }
+    ctx.lineWidth = 3;
   }
   
   ctx.fill();
   ctx.stroke();
+  
+  // 离线设备额外绘制一个闪烁的外圈
+  if (!isDeviceOnline && blinkState.value) {
+    ctx.beginPath();
+    ctx.arc(absX, absY, radius + 5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
   
   // 绘制设备图标
   ctx.font = '24px sans-serif';
@@ -455,8 +478,15 @@ const drawDevice = (device, roomLayout) => {
   
   // 绘制设备名称（小字体）
   ctx.font = '11px sans-serif';
-  ctx.fillStyle = isOnline ? '#e0e0ff' : '#8080a0';
+  ctx.fillStyle = isDeviceOnline ? '#e0e0ff' : '#fca5a5';
   ctx.fillText(device.name, absX, absY + radius + 15);
+  
+  // 离线设备显示"离线"标签
+  if (!isDeviceOnline) {
+    ctx.font = 'bold 9px sans-serif';
+    ctx.fillStyle = '#ef4444';
+    ctx.fillText('[离线]', absX, absY + radius + 28);
+  }
 };
 
 // 获取房间图标
@@ -766,16 +796,48 @@ const handleResize = () => {
   });
 };
 
+// 启动闪烁定时器
+const startBlinkTimer = () => {
+  if (blinkTimer) {
+    clearInterval(blinkTimer);
+  }
+  
+  blinkTimer = setInterval(() => {
+    blinkState.value = !blinkState.value;
+    // 有离线设备时才需要重绘
+    const hasOfflineDevices = props.rooms.some(room => 
+      room.devices.some(device => device.online === false)
+    );
+    if (hasOfflineDevices) {
+      drawFloorPlan();
+    }
+  }, BLINK_INTERVAL);
+};
+
+// 停止闪烁定时器
+const stopBlinkTimer = () => {
+  if (blinkTimer) {
+    clearInterval(blinkTimer);
+    blinkTimer = null;
+  }
+};
+
 onMounted(() => {
   nextTick(() => {
     initCanvas();
   });
   
   window.addEventListener('resize', handleResize);
+  
+  // 启动闪烁定时器
+  startBlinkTimer();
 });
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize);
+  
+  // 停止闪烁定时器
+  stopBlinkTimer();
 });
 </script>
 

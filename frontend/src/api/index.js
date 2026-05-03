@@ -110,4 +110,31 @@ export const electricityApi = {
   }
 };
 
+export const deviceStatusApi = {
+  /**
+   * 获取所有设备在线状态
+   */
+  getAllDevicesStatus() {
+    return api.get('/devices/status');
+  },
+
+  /**
+   * 模拟设备离线/恢复
+   * @param {string} deviceId 设备ID
+   * @param {boolean} simulateOffline true=模拟离线, false=恢复在线
+   */
+  simulateDeviceStatus(deviceId, simulateOffline) {
+    return api.post(`/device/${deviceId}/simulate`, { simulateOffline });
+  }
+};
+
+export const logsApi = {
+  /**
+   * 获取操作日志
+   */
+  getLogs() {
+    return api.get('/logs');
+  }
+};
+
 export default api;

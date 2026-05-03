@@ -22,6 +22,240 @@ const TIMER_CHECK_INTERVAL = 1000;
 // 已执行的定时任务（用于去重，防止同一分钟内多次执行）
 const executedTimers = new Map();
 
+// ============================================
+// 设备状态管理 - 心跳机制
+// ============================================
+
+// 心跳间隔（毫秒）
+const HEARTBEAT_INTERVAL = 5000;
+// 最大失败次数 - 连续3次无响应标记离线
+const MAX_FAILURES = 3;
+
+// 设备状态存储
+const deviceStatusMap = new Map();
+// 模拟离线的设备ID集合
+const simulatedOfflineDevices = new Set();
+// 操作日志存储
+const operationLogs = [];
+// 最大日志数量
+const MAX_LOGS = 100;
+
+/**
+ * 初始化设备状态
+ */
+function initDeviceStatus() {
+  try {
+    const data = readJsonFile(ROOMS_DATA_PATH);
+    
+    for (const room of data.rooms) {
+      for (const device of room.devices) {
+        // 初始化每个设备的状态
+        deviceStatusMap.set(device.id, {
+          online: true,
+          consecutiveFailures: 0,
+          lastSeen: Date.now(),
+          offlineSince: null,
+          roomId: room.id,
+          roomName: room.name,
+          deviceName: device.name,
+          deviceType: device.type
+        });
+      }
+    }
+    
+    console.log('[心跳机制] 设备状态已初始化，共 ' + deviceStatusMap.size + ' 个设备');
+  } catch (error) {
+    console.error('[心跳机制] 初始化设备状态失败:', error.message);
+  }
+}
+
+/**
+ * 添加操作日志
+ * @param {string} type - 日志类型：'online' 上线, 'offline' 离线
+ * @param {string} deviceId - 设备ID
+ * @param {string} deviceName - 设备名称
+ * @param {string} roomName - 房间名称
+ */
+function addOperationLog(type, deviceId, deviceName, roomName) {
+  const log = {
+    id: Date.now(),
+    type: type,
+    deviceId: deviceId,
+    deviceName: deviceName,
+    roomName: roomName,
+    timestamp: Date.now(),
+    message: type === 'online' 
+      ? `设备"${deviceName}"已上线` 
+      : `设备"${deviceName}"已离线`
+  };
+  
+  operationLogs.unshift(log);
+  
+  // 限制日志数量
+  if (operationLogs.length > MAX_LOGS) {
+    operationLogs.pop();
+  }
+  
+  console.log(`[操作日志] ${log.message}`);
+}
+
+/**
+ * 模拟设备心跳检测
+ * 对于真实设备，这应该是实际的网络请求
+ * 这里我们模拟：如果设备在 simulatedOfflineDevices 中，则心跳失败
+ */
+function simulateDeviceHeartbeat(deviceId) {
+  // 如果设备被模拟离线，返回失败
+  if (simulatedOfflineDevices.has(deviceId)) {
+    return false;
+  }
+  
+  // 正常情况返回成功（真实设备这里应该是实际的网络请求）
+  return true;
+}
+
+/**
+ * 执行一次心跳检查
+ */
+function performHeartbeatCheck() {
+  console.log('[心跳机制] 开始心跳检查...');
+  
+  for (const [deviceId, status] of deviceStatusMap) {
+    const heartbeatSuccess = simulateDeviceHeartbeat(deviceId);
+    
+    if (heartbeatSuccess) {
+      // 心跳成功
+      const wasOffline = !status.online;
+      status.online = true;
+      status.consecutiveFailures = 0;
+      status.lastSeen = Date.now();
+      
+      // 如果之前是离线状态，现在恢复在线，记录日志
+      if (wasOffline) {
+        addOperationLog('online', deviceId, status.deviceName, status.roomName);
+        status.offlineSince = null;
+      }
+    } else {
+      // 心跳失败
+      status.consecutiveFailures++;
+      console.log(`[心跳机制] 设备 ${deviceId} 心跳失败，连续失败次数: ${status.consecutiveFailures}`);
+      
+      // 连续3次失败标记为离线
+      if (status.consecutiveFailures >= MAX_FAILURES && status.online) {
+        status.online = false;
+        status.offlineSince = Date.now();
+        addOperationLog('offline', deviceId, status.deviceName, status.roomName);
+        console.log(`[心跳机制] 设备 ${deviceId} 已标记为离线`);
+      }
+    }
+  }
+}
+
+/**
+ * 获取设备在线时长（如果离线则返回离线时长）
+ * @param {string} deviceId 设备ID
+ * @returns {object} 包含时长信息的对象
+ */
+function getDeviceDuration(deviceId) {
+  const status = deviceStatusMap.get(deviceId);
+  if (!status) return { type: 'unknown', duration: 0, formatted: '未知' };
+  
+  const now = Date.now();
+  
+  if (status.online) {
+    // 在线状态：显示在线时长
+    const duration = now - status.lastSeen;
+    return {
+      type: 'online',
+      duration: duration,
+      formatted: formatDuration(duration)
+    };
+  } else {
+    // 离线状态：显示离线时长
+    const duration = status.offlineSince ? (now - status.offlineSince) : 0;
+    return {
+      type: 'offline',
+      duration: duration,
+      formatted: formatDuration(duration)
+    };
+  }
+}
+
+/**
+ * 格式化时长
+ * @param {number} ms 毫秒数
+ * @returns {string} 格式化后的字符串
+ */
+function formatDuration(ms) {
+  const seconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  
+  if (days > 0) return `${days}天${hours % 24}小时`;
+  if (hours > 0) return `${hours}小时${minutes % 60}分钟`;
+  if (minutes > 0) return `${minutes}分钟${seconds % 60}秒`;
+  return `${seconds}秒`;
+}
+
+/**
+ * 手动模拟设备离线/恢复
+ * @param {string} deviceId 设备ID
+ * @param {boolean} simulateOffline 是否模拟离线
+ */
+function simulateDeviceStatus(deviceId, simulateOffline) {
+  const status = deviceStatusMap.get(deviceId);
+  if (!status) return false;
+  
+  if (simulateOffline) {
+    // 模拟离线：添加到模拟离线集合，重置连续失败次数以便下次心跳直接标记离线
+    simulatedOfflineDevices.add(deviceId);
+    
+    console.log(`[模拟离线] 设备 ${deviceId} 已设置为模拟离线`);
+  } else {
+    // 恢复：从模拟离线集合中移除
+    simulatedOfflineDevices.delete(deviceId);
+    
+    console.log(`[模拟恢复] 设备 ${deviceId} 已从模拟离线中恢复`);
+  }
+  
+  return true;
+}
+
+/**
+ * 获取所有设备状态
+ * @returns {Array} 设备状态列表
+ */
+function getAllDevicesStatus() {
+  const result = [];
+  
+  for (const [deviceId, status] of deviceStatusMap) {
+    const duration = getDeviceDuration(deviceId);
+    result.push({
+      id: deviceId,
+      name: status.deviceName,
+      type: status.deviceType,
+      roomId: status.roomId,
+      roomName: status.roomName,
+      online: status.online,
+      consecutiveFailures: status.consecutiveFailures,
+      lastSeen: status.lastSeen,
+      offlineSince: status.offlineSince,
+      duration: duration
+    });
+  }
+  
+  return result;
+}
+
+/**
+ * 获取离线设备列表
+ * @returns {Array} 离线设备列表
+ */
+function getOfflineDevices() {
+  return getAllDevicesStatus().filter(d => !d.online);
+}
+
 /**
  * 读取JSON文件
  * @param {string} filePath 文件路径
@@ -536,6 +770,99 @@ app.delete('/api/timers/:id', (req, res) => {
 });
 
 /**
+ * GET /api/devices/status
+ * 获取所有设备在线状态
+ */
+app.get('/api/devices/status', (req, res) => {
+  try {
+    const devicesStatus = getAllDevicesStatus();
+    
+    res.json({
+      success: true,
+      data: {
+        devices: devicesStatus,
+        offlineCount: getOfflineDevices().length,
+        totalCount: devicesStatus.length
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '获取设备状态失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/device/:id/simulate
+ * 手动切换设备在线/离线状态（用于测试）
+ * 请求体示例：
+ * {
+ *   "simulateOffline": true   // true=模拟离线, false=恢复在线
+ * }
+ */
+app.post('/api/device/:id/simulate', (req, res) => {
+  try {
+    const deviceId = req.params.id;
+    const { simulateOffline } = req.body;
+    
+    const status = deviceStatusMap.get(deviceId);
+    if (!status) {
+      return res.status(404).json({
+        success: false,
+        message: '未找到指定设备'
+      });
+    }
+    
+    // 执行模拟状态切换
+    simulateDeviceStatus(deviceId, simulateOffline);
+    
+    // 立即执行一次心跳检查，以便快速看到效果
+    performHeartbeatCheck();
+    
+    // 获取更新后的状态
+    const updatedStatus = getAllDevicesStatus().find(d => d.id === deviceId);
+    
+    res.json({
+      success: true,
+      message: simulateOffline 
+        ? `设备"${status.deviceName}"已模拟离线` 
+        : `设备"${status.deviceName}"已恢复在线`,
+      data: updatedStatus
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '模拟设备状态失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * GET /api/logs
+ * 获取操作日志
+ */
+app.get('/api/logs', (req, res) => {
+  try {
+    res.json({
+      success: true,
+      data: {
+        logs: operationLogs,
+        total: operationLogs.length
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '获取操作日志失败',
+      error: error.message
+    });
+  }
+});
+
+/**
  * PUT /api/device/:id/position
  * 更新设备坐标位置（使用相对坐标）
  * 请求体示例：
@@ -730,6 +1057,13 @@ function checkAndExecuteTimers() {
 setInterval(checkAndExecuteTimers, TIMER_CHECK_INTERVAL);
 console.log(`[定时任务] 轮询已启动，间隔: ${TIMER_CHECK_INTERVAL}ms`);
 
+// 初始化设备状态
+initDeviceStatus();
+
+// 启动心跳机制轮询
+setInterval(performHeartbeatCheck, HEARTBEAT_INTERVAL);
+console.log(`[心跳机制] 轮询已启动，间隔: ${HEARTBEAT_INTERVAL}ms`);
+
 // 启动服务器
 app.listen(PORT, () => {
   console.log(`智能家居后端服务器已启动`);
@@ -740,4 +1074,7 @@ app.listen(PORT, () => {
   console.log(`  PUT  /api/device/:id/position - 更新设备坐标`);
   console.log(`  POST /api/scene/:id          - 执行场景`);
   console.log(`  GET  /api/electricity        - 获取用电量数据`);
+  console.log(`  GET  /api/devices/status     - 获取所有设备在线状态`);
+  console.log(`  POST /api/device/:id/simulate - 模拟设备离线/恢复`);
+  console.log(`  GET  /api/logs               - 获取操作日志`);
 });

@@ -22,27 +22,43 @@
         <div class="room-title">
           <h1>{{ currentRoomName }}</h1>
         </div>
-        <div class="scene-buttons">
-          <div
-            v-for="scene in scenes"
-            :key="scene.id"
-            class="scene-btn-wrapper"
-          >
-            <button
-              class="scene-btn"
-              :class="{ 'is-custom': scene.isCustom }"
-              @click="executeScene(scene.id)"
+        <div class="header-right">
+          <div class="scene-buttons">
+            <div
+              v-for="scene in scenes"
+              :key="scene.id"
+              class="scene-btn-wrapper"
             >
-              {{ scene.name }}
-            </button>
-            <div v-if="scene.isCustom" class="scene-actions">
-              <button class="action-btn" @click.stop="editScene(scene)" title="编辑">✏️</button>
-              <button class="action-btn action-delete" @click.stop="deleteScene(scene)" title="删除">🗑️</button>
+              <button
+                class="scene-btn"
+                :class="{ 'is-custom': scene.isCustom }"
+                @click="executeScene(scene.id)"
+              >
+                {{ scene.name }}
+              </button>
+              <div v-if="scene.isCustom" class="scene-actions">
+                <button class="action-btn" @click.stop="editScene(scene)" title="编辑">✏️</button>
+                <button class="action-btn action-delete" @click.stop="deleteScene(scene)" title="删除">🗑️</button>
+              </div>
             </div>
+            <button class="scene-btn add-scene-btn" @click="openCreateModal">
+              <span class="plus-icon">+</span>
+            </button>
           </div>
-          <button class="scene-btn add-scene-btn" @click="openCreateModal">
-            <span class="plus-icon">+</span>
-          </button>
+          
+          <!-- 报警铃铛 -->
+          <div class="alarm-bell-wrapper">
+            <button 
+              class="alarm-bell-btn" 
+              @click="toggleAlarmModal"
+              :class="{ 'has-alarm': state.offlineCount > 0 }"
+            >
+              <span class="bell-icon">🔔</span>
+              <span v-if="state.offlineCount > 0" class="alarm-badge">
+                {{ state.offlineCount > 99 ? '99+' : state.offlineCount }}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -54,6 +70,7 @@
             :key="device.id"
             :device="device"
             @control="handleDeviceControl"
+            @simulate-toggle="handleSimulateToggle"
           />
         </div>
 
@@ -123,25 +140,135 @@
       @close="closeTimerModal"
       @submit="handleTimerSubmit"
     />
+
+    <!-- 报警列表弹窗 -->
+    <div v-if="alarmModalVisible" class="alarm-modal-overlay" @click.self="closeAlarmModal">
+      <div class="alarm-modal">
+        <div class="alarm-modal-header">
+          <span class="alarm-modal-title">🔔 设备报警</span>
+          <button class="alarm-close-btn" @click="closeAlarmModal">×</button>
+        </div>
+        
+        <div class="alarm-modal-body">
+          <!-- 离线设备列表 -->
+          <div v-if="state.offlineDevices.length > 0" class="offline-devices-section">
+            <div class="section-header">
+              <span class="section-title">离线设备 ({{ state.offlineDevices.length }})</span>
+              <button 
+                class="reconnect-all-btn" 
+                @click="reconnectAllDevices"
+              >
+                🔄 一键重连测试
+              </button>
+            </div>
+            
+            <div class="offline-device-list">
+              <div 
+                v-for="device in state.offlineDevices" 
+                :key="device.id"
+                class="offline-device-item"
+              >
+                <div class="offline-device-info">
+                  <div class="offline-device-icon-blinking">
+                    <span class="device-type-icon">{{ getDeviceTypeIcon(device.type) }}</span>
+                  </div>
+                  <div class="offline-device-details">
+                    <div class="offline-device-name">{{ device.name }}</div>
+                    <div class="offline-device-room">
+                      <span class="room-label">位置:</span>
+                      <span class="room-name">{{ device.roomName }}</span>
+                    </div>
+                    <div class="offline-device-duration">
+                      <span class="duration-label">离线时长:</span>
+                      <span class="duration-value">{{ device.duration.formatted }}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="offline-device-actions">
+                  <button 
+                    class="reconnect-btn" 
+                    @click="reconnectDevice(device.id)"
+                  >
+                    重连测试
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- 无离线设备时的提示 -->
+          <div v-else class="no-alarm-section">
+            <div class="no-alarm-icon">✅</div>
+            <div class="no-alarm-text">所有设备运行正常</div>
+          </div>
+          
+          <!-- 操作日志 -->
+          <div class="logs-section">
+            <div class="section-header">
+              <span class="section-title">📋 操作日志</span>
+              <button 
+                class="refresh-logs-btn" 
+                @click="loadLogs"
+              >
+                刷新
+              </button>
+            </div>
+            
+            <div class="logs-list">
+              <div 
+                v-for="log in state.operationLogs" 
+                :key="log.id"
+                class="log-item"
+                :class="{ 'log-online': log.type === 'online', 'log-offline': log.type === 'offline' }"
+              >
+                <span class="log-icon">{{ log.type === 'online' ? '🟢' : '🔴' }}</span>
+                <div class="log-content">
+                  <div class="log-message">{{ log.message }}</div>
+                  <div class="log-time">{{ formatTimestamp(log.timestamp) }}</div>
+                </div>
+              </div>
+              
+              <div v-if="state.operationLogs.length === 0" class="no-logs">
+                暂无操作日志
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch, nextTick, reactive } from 'vue';
+import { ref, computed, onMounted, watch, nextTick, reactive, onUnmounted } from 'vue';
 import * as echarts from 'echarts';
-import { roomApi, deviceApi, sceneApi, electricityApi, timerApi } from './api';
+import { roomApi, deviceApi, sceneApi, electricityApi, timerApi, deviceStatusApi, logsApi } from './api';
 import DeviceCard from './components/DeviceCard.vue';
 import SceneFormModal from './components/SceneFormModal.vue';
 import TimerFormModal from './components/TimerFormModal.vue';
 import FloorPlan from './components/FloorPlan.vue';
+
+// 状态刷新间隔（毫秒）
+const STATUS_REFRESH_INTERVAL = 5000;
 
 const state = reactive({
   rooms: [],
   scenes: [],
   currentRoomId: 'living-room',
   electricityData: [],
-  timers: []
+  timers: [],
+  // 设备状态管理
+  devicesStatus: [], // 所有设备的在线状态
+  offlineDevices: [], // 离线设备列表
+  offlineCount: 0, // 离线设备数量
+  // 操作日志
+  operationLogs: []
 });
+
+// 报警铃铛弹窗显示状态
+const alarmModalVisible = ref(false);
+// 状态刷新定时器
+let statusRefreshTimer = null;
 
 const chartRef = ref(null);
 let chartInstance = null;
@@ -319,6 +446,206 @@ const loadTimers = async () => {
   } catch (error) {
     console.error('加载定时任务失败:', error);
   }
+};
+
+// ============================================
+// 设备状态管理相关方法
+// ============================================
+
+/**
+ * 加载所有设备状态
+ */
+const loadDevicesStatus = async () => {
+  try {
+    const response = await deviceStatusApi.getAllDevicesStatus();
+    
+    if (response.data.success) {
+      const { devices, offlineCount } = response.data.data;
+      
+      state.devicesStatus = devices;
+      state.offlineCount = offlineCount;
+      state.offlineDevices = devices.filter(d => !d.online);
+      
+      // 将在线状态合并到设备数据中，供组件使用
+      mergeDeviceStatusToRooms();
+    }
+  } catch (error) {
+    console.error('加载设备状态失败:', error);
+  }
+};
+
+/**
+ * 将设备在线状态合并到房间设备数据中
+ */
+const mergeDeviceStatusToRooms = () => {
+  for (const room of state.rooms) {
+    for (const device of room.devices) {
+      const statusInfo = state.devicesStatus.find(s => s.id === device.id);
+      if (statusInfo) {
+        device.online = statusInfo.online;
+        device.duration = statusInfo.duration;
+      } else {
+        // 默认在线
+        device.online = true;
+      }
+    }
+  }
+};
+
+/**
+ * 加载操作日志
+ */
+const loadLogs = async () => {
+  try {
+    const response = await logsApi.getLogs();
+    
+    if (response.data.success) {
+      state.operationLogs = response.data.data.logs || [];
+    }
+  } catch (error) {
+    console.error('加载操作日志失败:', error);
+  }
+};
+
+/**
+ * 切换报警弹窗显示
+ */
+const toggleAlarmModal = () => {
+  alarmModalVisible.value = !alarmModalVisible.value;
+  if (alarmModalVisible.value) {
+    // 打开弹窗时刷新数据
+    loadDevicesStatus();
+    loadLogs();
+  }
+};
+
+/**
+ * 关闭报警弹窗
+ */
+const closeAlarmModal = () => {
+  alarmModalVisible.value = false;
+};
+
+/**
+ * 处理模拟离线/恢复切换
+ * @param {string} deviceId 设备ID
+ * @param {boolean} simulateOffline 是否模拟离线
+ */
+const handleSimulateToggle = async (deviceId, simulateOffline) => {
+  try {
+    const response = await deviceStatusApi.simulateDeviceStatus(deviceId, simulateOffline);
+    
+    if (response.data.success) {
+      console.log('模拟设备状态切换成功:', response.data.message);
+      // 刷新状态
+      await loadDevicesStatus();
+      await loadLogs();
+    }
+  } catch (error) {
+    console.error('模拟设备状态切换失败:', error);
+  }
+};
+
+/**
+ * 单个设备重连测试（实际上是模拟恢复在线）
+ * @param {string} deviceId 设备ID
+ */
+const reconnectDevice = async (deviceId) => {
+  try {
+    const response = await deviceStatusApi.simulateDeviceStatus(deviceId, false);
+    
+    if (response.data.success) {
+      console.log('设备重连测试成功:', response.data.message);
+      // 刷新状态
+      await loadDevicesStatus();
+      await loadLogs();
+    }
+  } catch (error) {
+    console.error('设备重连测试失败:', error);
+  }
+};
+
+/**
+ * 一键重连所有离线设备
+ */
+const reconnectAllDevices = async () => {
+  try {
+    const offlineDevices = [...state.offlineDevices];
+    
+    for (const device of offlineDevices) {
+      await deviceStatusApi.simulateDeviceStatus(device.id, false);
+    }
+    
+    // 刷新状态
+    await loadDevicesStatus();
+    await loadLogs();
+    
+    console.log('一键重连完成');
+  } catch (error) {
+    console.error('一键重连失败:', error);
+  }
+};
+
+/**
+ * 启动状态刷新定时器
+ */
+const startStatusRefresh = () => {
+  if (statusRefreshTimer) {
+    clearInterval(statusRefreshTimer);
+  }
+  
+  // 立即执行一次
+  loadDevicesStatus();
+  loadLogs();
+  
+  // 定时刷新
+  statusRefreshTimer = setInterval(() => {
+    loadDevicesStatus();
+  }, STATUS_REFRESH_INTERVAL);
+  
+  console.log(`[状态刷新] 定时器已启动，间隔: ${STATUS_REFRESH_INTERVAL}ms`);
+};
+
+/**
+ * 停止状态刷新定时器
+ */
+const stopStatusRefresh = () => {
+  if (statusRefreshTimer) {
+    clearInterval(statusRefreshTimer);
+    statusRefreshTimer = null;
+    console.log('[状态刷新] 定时器已停止');
+  }
+};
+
+/**
+ * 获取设备类型图标
+ * @param {string} type 设备类型
+ * @returns {string} 图标
+ */
+const getDeviceTypeIcon = (type) => {
+  const icons = {
+    light: '💡',
+    ac: '❄️',
+    curtain: '📜'
+  };
+  return icons[type] || '📱';
+};
+
+/**
+ * 格式化时间戳
+ * @param {number} timestamp 时间戳
+ * @returns {string} 格式化后的时间字符串
+ */
+const formatTimestamp = (timestamp) => {
+  const date = new Date(timestamp);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const seconds = String(date.getSeconds()).padStart(2, '0');
+  
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
 };
 
 const handleDeviceControl = async (deviceId, controlData) => {
@@ -578,6 +905,9 @@ onMounted(async () => {
     // 加载定时任务
     await loadTimers();
 
+    // 启动状态刷新定时器
+    startStatusRefresh();
+
     window.addEventListener('resize', () => {
       if (chartInstance) {
         chartInstance.resize();
@@ -592,6 +922,11 @@ onMounted(async () => {
       console.error('响应数据:', error.response.data);
     }
   }
+});
+
+onUnmounted(() => {
+  // 停止状态刷新定时器
+  stopStatusRefresh();
 });
 </script>
 
@@ -979,5 +1314,450 @@ onMounted(async () => {
 .chart {
   flex: 1;
   min-height: 250px;
+}
+
+/* ============================================ */
+/* 顶部右侧布局 - 场景按钮 + 报警铃铛 */
+/* ============================================ */
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+/* ============================================ */
+/* 报警铃铛样式 */
+/* ============================================ */
+
+.alarm-bell-wrapper {
+  position: relative;
+}
+
+.alarm-bell-btn {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: relative;
+}
+
+.alarm-bell-btn:hover {
+  background: rgba(102, 126, 234, 0.2);
+  border-color: rgba(102, 126, 234, 0.4);
+}
+
+.alarm-bell-btn.has-alarm {
+  background: rgba(245, 87, 108, 0.15);
+  border-color: rgba(245, 87, 108, 0.4);
+  animation: bellPulse 2s infinite;
+}
+
+@keyframes bellPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 87, 108, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(245, 87, 108, 0);
+  }
+}
+
+.bell-icon {
+  font-size: 22px;
+}
+
+.alarm-bell-btn.has-alarm .bell-icon {
+  animation: bellRing 0.5s ease-in-out infinite;
+}
+
+@keyframes bellRing {
+  0%, 100% {
+    transform: rotate(-5deg);
+  }
+  25% {
+    transform: rotate(5deg);
+  }
+  50% {
+    transform: rotate(-3deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+
+.alarm-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  background: linear-gradient(135deg, #f5576c 0%, #f093fb 100%);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(245, 87, 108, 0.4);
+}
+
+/* ============================================ */
+/* 报警弹窗样式 */
+/* ============================================ */
+
+.alarm-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.alarm-modal {
+  width: 520px;
+  max-height: 80vh;
+  background: linear-gradient(180deg, #16213e 0%, #0f0f23 100%);
+  border-radius: 16px;
+  border: 1px solid rgba(102, 126, 234, 0.3);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.alarm-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.alarm-modal-title {
+  color: #e0e0ff;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.alarm-close-btn {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: #8080a0;
+  font-size: 24px;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: all 0.2s;
+}
+
+.alarm-close-btn:hover {
+  background: rgba(102, 126, 234, 0.2);
+  color: #667eea;
+}
+
+.alarm-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 滚动条样式 */
+.alarm-modal-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.alarm-modal-body::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 3px;
+}
+
+.alarm-modal-body::-webkit-scrollbar-thumb {
+  background: rgba(102, 126, 234, 0.3);
+  border-radius: 3px;
+}
+
+/* ============================================ */
+/* 离线设备列表样式 */
+/* ============================================ */
+
+.offline-devices-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.section-title {
+  color: #c0c0e0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.reconnect-all-btn,
+.refresh-logs-btn {
+  padding: 6px 14px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.reconnect-all-btn:hover,
+.refresh-logs-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+
+.offline-device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.offline-device-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px;
+  background: rgba(245, 87, 108, 0.08);
+  border: 1px solid rgba(245, 87, 108, 0.3);
+  border-radius: 10px;
+  transition: all 0.2s;
+}
+
+.offline-device-item:hover {
+  background: rgba(245, 87, 108, 0.12);
+  border-color: rgba(245, 87, 108, 0.5);
+}
+
+.offline-device-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.offline-device-icon-blinking {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(245, 87, 108, 0.2);
+  border-radius: 12px;
+  animation: offlineIconBlink 1s ease-in-out infinite;
+}
+
+@keyframes offlineIconBlink {
+  0%, 100% {
+    background: rgba(245, 87, 108, 0.2);
+    box-shadow: 0 0 0 0 rgba(245, 87, 108, 0.4);
+  }
+  50% {
+    background: rgba(245, 87, 108, 0.4);
+    box-shadow: 0 0 0 8px rgba(245, 87, 108, 0);
+  }
+}
+
+.device-type-icon {
+  font-size: 24px;
+}
+
+.offline-device-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.offline-device-name {
+  color: #e0e0ff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.offline-device-room,
+.offline-device-duration {
+  display: flex;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.room-label,
+.duration-label {
+  color: #8080a0;
+}
+
+.room-name {
+  color: #a0a0c0;
+}
+
+.duration-value {
+  color: #f5576c;
+  font-weight: 500;
+}
+
+.offline-device-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reconnect-btn {
+  padding: 8px 16px;
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.reconnect-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.4);
+}
+
+/* ============================================ */
+/* 无报警状态样式 */
+/* ============================================ */
+
+.no-alarm-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  background: rgba(34, 197, 94, 0.05);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+  border-radius: 12px;
+}
+
+.no-alarm-icon {
+  font-size: 48px;
+  margin-bottom: 12px;
+}
+
+.no-alarm-text {
+  color: #22c55e;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+/* ============================================ */
+/* 操作日志样式 */
+/* ============================================ */
+
+.logs-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 16px;
+}
+
+.logs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.logs-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.logs-list::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 2px;
+}
+
+.logs-list::-webkit-scrollbar-thumb {
+  background: rgba(102, 126, 234, 0.3);
+  border-radius: 2px;
+}
+
+.log-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 8px;
+  border-left: 3px solid transparent;
+  transition: all 0.2s;
+}
+
+.log-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.log-item.log-online {
+  border-left-color: #22c55e;
+  background: rgba(34, 197, 94, 0.05);
+}
+
+.log-item.log-offline {
+  border-left-color: #f5576c;
+  background: rgba(245, 87, 108, 0.05);
+}
+
+.log-icon {
+  font-size: 14px;
+  margin-top: 1px;
+}
+
+.log-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.log-message {
+  color: #c0c0e0;
+  font-size: 13px;
+}
+
+.log-time {
+  color: #606080;
+  font-size: 11px;
+}
+
+.no-logs {
+  color: #606080;
+  font-size: 13px;
+  text-align: center;
+  padding: 20px;
 }
 </style>

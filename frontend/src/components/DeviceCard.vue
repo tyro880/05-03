@@ -3,33 +3,53 @@
     class="device-card" 
     :class="[
       `device-${device.type}`,
-      { 'card-disabled': device.type === 'light' && !device.status }
+      { 'card-disabled': device.type === 'light' && !device.status },
+      { 'device-offline': !isDeviceOnline }
     ]"
   >
     <!-- 卡片头部 -->
     <div class="card-header">
       <div class="device-info">
-        <span class="device-icon">{{ deviceIcon }}</span>
+        <span class="device-icon" :class="{ 'icon-offline': !isDeviceOnline }">{{ deviceIcon }}</span>
         <div class="device-name-group">
           <span class="device-name">{{ device.name }}</span>
-          <span class="device-type-label">{{ deviceTypeLabel }}</span>
+          <div class="device-status-row">
+            <span class="device-type-label">{{ deviceTypeLabel }}</span>
+            <!-- 离线标签 -->
+            <span v-if="!isDeviceOnline" class="offline-badge">
+              🔴 设备离线
+            </span>
+          </div>
         </div>
       </div>
       
       <!-- 开关按钮（灯光和空调有开关） -->
-      <div v-if="device.type === 'light' || device.type === 'ac'" class="switch-container">
-        <div
-          class="switch"
-          :class="{ active: device.status }"
-          @click="handleToggleStatus"
-        >
-          <div class="switch-slider"></div>
+      <div class="header-right-actions">
+        <div v-if="device.type === 'light' || device.type === 'ac'" class="switch-container">
+          <div
+            class="switch"
+            :class="{ active: device.status, 'switch-disabled': !isDeviceOnline }"
+            @click="handleToggleStatus"
+          >
+            <div class="switch-slider"></div>
+          </div>
         </div>
+        
+        <!-- 模拟离线按钮（测试用） -->
+        <button
+          class="simulate-btn"
+          :class="{ 'simulate-offline': !isDeviceOnline }"
+          @click="handleSimulateToggle"
+          :title="isDeviceOnline ? '模拟设备离线' : '模拟设备恢复在线'"
+        >
+          <span v-if="isDeviceOnline">🔌 模拟离线</span>
+          <span v-else>🔄 恢复在线</span>
+        </button>
       </div>
     </div>
 
     <!-- 灯光控制区域 -->
-    <div v-if="device.type === 'light'" class="control-area">
+    <div v-if="device.type === 'light'" class="control-area" :class="{ 'control-disabled': !isDeviceOnline }">
       <div class="brightness-control">
         <div class="control-label">
           <span>💡 亮度</span>
@@ -44,6 +64,7 @@
           @change="handleBrightnessChange"
           class="slider brightness-slider"
           :style="sliderStyle"
+          :disabled="!isDeviceOnline"
         />
         <div class="brightness-preview">
           <div
@@ -55,7 +76,7 @@
     </div>
 
     <!-- 空调控制区域 -->
-    <div v-if="device.type === 'ac'" class="control-area">
+    <div v-if="device.type === 'ac'" class="control-area" :class="{ 'control-disabled': !isDeviceOnline }">
       <!-- 温度控制 -->
       <div class="temperature-control">
         <div class="control-label">
@@ -63,14 +84,14 @@
           <span class="value">{{ device.temperature }}°C</span>
         </div>
         <div class="temperature-adjust">
-          <button class="temp-btn" @click="handleTempAdjust(-1)" :disabled="!device.status">
+          <button class="temp-btn" @click="handleTempAdjust(-1)" :disabled="!device.status || !isDeviceOnline">
             <span>−</span>
           </button>
           <div class="temp-display">
             <span class="temp-value">{{ device.temperature }}</span>
             <span class="temp-unit">°C</span>
           </div>
-          <button class="temp-btn" @click="handleTempAdjust(1)" :disabled="!device.status">
+          <button class="temp-btn" @click="handleTempAdjust(1)" :disabled="!device.status || !isDeviceOnline">
             <span>+</span>
           </button>
         </div>
@@ -88,10 +109,10 @@
             class="mode-btn"
             :class="[
               { active: device.mode === mode.value },
-              { disabled: !device.status }
+              { disabled: !device.status || !isDeviceOnline }
             ]"
             @click="handleModeChange(mode.value)"
-            :disabled="!device.status"
+            :disabled="!device.status || !isDeviceOnline"
           >
             <span class="mode-icon">{{ mode.icon }}</span>
             <span class="mode-name">{{ mode.label }}</span>
@@ -101,7 +122,7 @@
     </div>
 
     <!-- 窗帘控制区域 -->
-    <div v-if="device.type === 'curtain'" class="control-area">
+    <div v-if="device.type === 'curtain'" class="control-area" :class="{ 'control-disabled': !isDeviceOnline }">
       <div class="curtain-control">
         <div class="control-label">
           <span>📜 开合程度</span>
@@ -404,6 +425,7 @@
           @change="handleCurtainChange"
           class="slider curtain-slider"
           :style="curtainSliderStyle"
+          :disabled="!isDeviceOnline"
         />
         
         <!-- 快捷按钮 -->
@@ -411,18 +433,24 @@
           <button
             class="quick-btn"
             @click="handleQuickPosition(0)"
+            :disabled="!isDeviceOnline"
+            :class="{ 'btn-disabled': !isDeviceOnline }"
           >
             全关
           </button>
           <button
             class="quick-btn"
             @click="handleQuickPosition(50)"
+            :disabled="!isDeviceOnline"
+            :class="{ 'btn-disabled': !isDeviceOnline }"
           >
             半开
           </button>
           <button
             class="quick-btn"
             @click="handleQuickPosition(100)"
+            :disabled="!isDeviceOnline"
+            :class="{ 'btn-disabled': !isDeviceOnline }"
           >
             全开
           </button>
@@ -442,7 +470,12 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['control']);
+const emit = defineEmits(['control', 'simulate-toggle']);
+
+// 方法：处理模拟离线/恢复切换
+const handleSimulateToggle = () => {
+  emit('simulate-toggle', props.device.id, !isDeviceOnline.value);
+};
 
 // 空调模式配置
 const acModes = [
@@ -475,6 +508,11 @@ const deviceIcon = computed(() => {
     curtain: '📜'
   };
   return icons[props.device.type] || '📱';
+});
+
+// 计算属性：设备是否在线
+const isDeviceOnline = computed(() => {
+  return props.device.online !== false;
 });
 
 // 计算属性：设备类型标签
@@ -714,6 +752,7 @@ const gapX = computed(() => {
 
 // 方法：切换开关状态
 const handleToggleStatus = () => {
+  if (!isDeviceOnline.value) return;
   const newStatus = !props.device.status;
   console.log('切换开关状态:', props.device.id, newStatus);
   emit('control', props.device.id, { status: newStatus });
@@ -721,17 +760,20 @@ const handleToggleStatus = () => {
 
 // 方法：处理亮度输入（实时更新本地临时状态）
 const handleBrightnessInput = (event) => {
+  if (!isDeviceOnline.value) return;
   tempBrightness.value = parseInt(event.target.value);
 };
 
 // 方法：处理亮度变化（发送到后端）
 const handleBrightnessChange = () => {
+  if (!isDeviceOnline.value) return;
   console.log('亮度变化:', props.device.id, tempBrightness.value);
   emit('control', props.device.id, { brightness: tempBrightness.value });
 };
 
 // 方法：调整温度
 const handleTempAdjust = (delta) => {
+  if (!isDeviceOnline.value) return;
   const newTemp = Math.max(16, Math.min(30, props.device.temperature + delta));
   console.log('温度调整:', props.device.id, newTemp);
   emit('control', props.device.id, { temperature: newTemp });
@@ -739,24 +781,27 @@ const handleTempAdjust = (delta) => {
 
 // 方法：切换空调模式
 const handleModeChange = (mode) => {
-  if (!props.device.status) return;
+  if (!isDeviceOnline.value || !props.device.status) return;
   console.log('模式切换:', props.device.id, mode);
   emit('control', props.device.id, { mode });
 };
 
 // 方法：处理窗帘输入（实时更新本地临时状态）
 const handleCurtainInput = (event) => {
+  if (!isDeviceOnline.value) return;
   tempPosition.value = parseInt(event.target.value);
 };
 
 // 方法：处理窗帘变化（发送到后端）
 const handleCurtainChange = () => {
+  if (!isDeviceOnline.value) return;
   console.log('窗帘变化:', props.device.id, tempPosition.value);
   emit('control', props.device.id, { position: tempPosition.value });
 };
 
 // 方法：快捷设置窗帘位置
 const handleQuickPosition = (position) => {
+  if (!isDeviceOnline.value) return;
   tempPosition.value = position;
   console.log('快捷设置窗帘:', props.device.id, position);
   emit('control', props.device.id, { position });
@@ -790,6 +835,114 @@ const handleQuickPosition = (position) => {
   transform: none;
   box-shadow: none;
   border-color: rgba(255, 255, 255, 0.05);
+}
+
+/* 设备离线时卡片变暗 */
+.device-card.device-offline {
+  background: rgba(50, 30, 30, 0.5);
+  border-color: rgba(239, 68, 68, 0.3);
+  opacity: 0.85;
+}
+
+.device-card.device-offline:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+/* 设备状态行 */
+.device-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 离线标签 */
+.offline-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-radius: 12px;
+  font-size: 11px;
+  color: #ef4444;
+  font-weight: 500;
+  animation: badgePulse 1.5s ease-in-out infinite;
+}
+
+@keyframes badgePulse {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 4px rgba(239, 68, 68, 0.3);
+  }
+  50% {
+    opacity: 0.7;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
+  }
+}
+
+/* 离线图标样式 */
+.icon-offline {
+  filter: grayscale(50%) brightness(0.7);
+}
+
+/* 控制区域禁用样式 */
+.control-disabled {
+  filter: grayscale(60%) brightness(0.8);
+  pointer-events: none;
+}
+
+/* 开关禁用样式 */
+.switch-disabled {
+  opacity: 0.5;
+  cursor: not-allowed !important;
+}
+
+/* 按钮禁用样式 */
+.btn-disabled {
+  opacity: 0.5;
+  cursor: not-allowed !important;
+}
+
+/* 头部右侧操作区域 */
+.header-right-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+/* 模拟离线按钮 */
+.simulate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  background: rgba(59, 130, 246, 0.15);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  border-radius: 8px;
+  font-size: 12px;
+  color: #60a5fa;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.simulate-btn:hover {
+  background: rgba(59, 130, 246, 0.25);
+  border-color: rgba(59, 130, 246, 0.5);
+}
+
+.simulate-btn.simulate-offline {
+  background: rgba(34, 197, 94, 0.15);
+  border-color: rgba(34, 197, 94, 0.3);
+  color: #4ade80;
+}
+
+.simulate-btn.simulate-offline:hover {
+  background: rgba(34, 197, 94, 0.25);
+  border-color: rgba(34, 197, 94, 0.5);
 }
 
 /* 卡片头部 */
