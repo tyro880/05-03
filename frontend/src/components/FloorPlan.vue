@@ -139,7 +139,7 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['selectRoom', 'controlDevice']);
+const emit = defineEmits(['select-room', 'control-device']);
 
 const containerRef = ref(null);
 const canvasRef = ref(null);
@@ -539,7 +539,7 @@ const handleMouseDown = (event) => {
     // 检查是否点击了房间
     const clickedRoom = findRoomAt(x, y);
     if (clickedRoom) {
-      emit('selectRoom', clickedRoom.id);
+      emit('select-room', clickedRoom.id);
     }
   }
 };
@@ -714,7 +714,7 @@ const toggleStatus = () => {
   tempStatus.value = !tempStatus.value;
   
   // 发送控制命令
-  emit('controlDevice', selectedDevice.value.id, { status: tempStatus.value });
+  emit('control-device', selectedDevice.value.id, { status: tempStatus.value });
 };
 
 // 亮度输入
@@ -725,7 +725,7 @@ const handleBrightnessInput = (event) => {
 const handleBrightnessChange = () => {
   if (!selectedDevice.value) return;
   
-  emit('controlDevice', selectedDevice.value.id, { brightness: tempBrightness.value });
+  emit('control-device', selectedDevice.value.id, { brightness: tempBrightness.value });
 };
 
 // 温度调整
@@ -734,7 +734,7 @@ const adjustTemp = (delta) => {
   
   tempTemperature.value = Math.max(16, Math.min(30, tempTemperature.value + delta));
   
-  emit('controlDevice', selectedDevice.value.id, { temperature: tempTemperature.value });
+  emit('control-device', selectedDevice.value.id, { temperature: tempTemperature.value });
 };
 
 // 设置模式
@@ -743,7 +743,7 @@ const setMode = (mode) => {
   
   tempMode.value = mode;
   
-  emit('controlDevice', selectedDevice.value.id, { mode });
+  emit('control-device', selectedDevice.value.id, { mode });
 };
 
 // 窗帘位置输入
@@ -754,7 +754,7 @@ const handlePositionInput = (event) => {
 const handlePositionChange = () => {
   if (!selectedDevice.value) return;
   
-  emit('controlDevice', selectedDevice.value.id, { position: tempPosition.value });
+  emit('control-device', selectedDevice.value.id, { position: tempPosition.value });
 };
 
 // 快捷设置窗帘位置
@@ -763,7 +763,7 @@ const setQuickPosition = (position) => {
   
   tempPosition.value = position;
   
-  emit('controlDevice', selectedDevice.value.id, { position });
+  emit('control-device', selectedDevice.value.id, { position });
 };
 
 // 获取窗帘状态标签

@@ -472,11 +472,6 @@ const props = defineProps({
 
 const emit = defineEmits(['control', 'simulate-toggle']);
 
-// 方法：处理模拟离线/恢复切换
-const handleSimulateToggle = () => {
-  emit('simulate-toggle', props.device.id, !isDeviceOnline.value);
-};
-
 // 空调模式配置
 const acModes = [
   { value: 'cool', label: '制冷', icon: '❄️' },
@@ -514,6 +509,11 @@ const deviceIcon = computed(() => {
 const isDeviceOnline = computed(() => {
   return props.device.online !== false;
 });
+
+// 方法：处理模拟离线/恢复切换
+const handleSimulateToggle = () => {
+  emit('simulate-toggle', props.device.id, !isDeviceOnline.value);
+};
 
 // 计算属性：设备类型标签
 const deviceTypeLabel = computed(() => {

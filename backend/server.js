@@ -11,6 +11,15 @@ const PORT = 3000;
 app.use(cors());
 app.use(bodyParser.json());
 
+// 根路由
+app.get('/', (req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'smart-home-api',
+    timestamp: Date.now()
+  });
+});
+
 // 数据文件路径
 const ROOMS_DATA_PATH = path.join(__dirname, 'data', 'rooms.json');
 const ELECTRICITY_DATA_PATH = path.join(__dirname, 'data', 'electricity.json');
