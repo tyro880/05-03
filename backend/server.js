@@ -221,8 +221,8 @@ function simulateSensorTrigger(deviceId) {
   
   console.log(`[安防模块] 传感器触发: ${sensor.name}`);
   
-  // 如果系统已布防且不是摄像头（摄像头不触发报警），则触发报警
-  if (securityState.isArmed && sensor.type !== 'camera') {
+  // 如果系统已布防，任意传感器触发都触发报警（包括摄像头）
+  if (securityState.isArmed) {
     securityState.isAlarmActive = true;
     securityState.alarmTriggeredAt = Date.now();
     securityState.alarmTriggeredBy = {
@@ -239,6 +239,8 @@ function simulateSensorTrigger(deviceId) {
       message = `${sensor.name}打开`;
     } else if (sensor.type === 'motion_sensor') {
       message = '人体感应触发';
+    } else if (sensor.type === 'camera') {
+      message = `${sensor.name}检测到移动`;
     }
     
     addAlarmRecord(sensor.id, sensor.name, message);
@@ -1448,6 +1450,15 @@ function generateDeviceEnergyRanking() {
     curtain: { name: '窗帘', icon: '📜', baseEnergy: 0.05 }
   };
   
+  // 安防设备能耗配置（度/小时）
+  const securityDeviceEnergy = {
+    camera: { name: '摄像头', icon: '📹', baseEnergy: 0.02 },
+    door_sensor: { name: '门磁', icon: '🚪', baseEnergy: 0.005 },
+    window_sensor: { name: '门磁', icon: '🪟', baseEnergy: 0.005 },
+    motion_sensor: { name: '人体感应', icon: '👁️', baseEnergy: 0.005 }
+  };
+  
+  // 添加普通设备
   for (const room of roomsData) {
     for (const device of room.devices) {
       const typeInfo = deviceTypeEnergy[device.type] || { name: '未知', icon: '📱', baseEnergy: 0.5 };
@@ -1463,6 +1474,27 @@ function generateDeviceEnergyRanking() {
         icon: typeInfo.icon,
         energy: energy,
         status: device.status || false
+      });
+    }
+  }
+  
+  // 添加安防设备
+  if (securityState && securityState.sensors) {
+    for (const sensor of securityState.sensors) {
+      const typeInfo = securityDeviceEnergy[sensor.type] || { name: '安防设备', icon: '🛡️', baseEnergy: 0.005 };
+      // 安防设备通常24小时在线，使用在线状态作为能耗系数
+      const onlineFactor = sensor.online ? 1 : 0;
+      const energy = Math.round(typeInfo.baseEnergy * 24 * onlineFactor * (0.8 + Math.random() * 0.4) * 100) / 100;
+      
+      devices.push({
+        id: sensor.id,
+        name: sensor.name,
+        roomName: sensor.location || '安防区域',
+        type: sensor.type,
+        typeName: typeInfo.name,
+        icon: typeInfo.icon,
+        energy: energy,
+        status: sensor.online || false
       });
     }
   }

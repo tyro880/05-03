@@ -9,7 +9,9 @@
           "type": "light",
           "name": "主灯",
           "status": true,
-          "brightness": 94
+          "brightness": 94,
+          "relativeX": 0.07432432432432433,
+          "relativeY": 0.23576512455516013
         },
         {
           "id": "ac-living-1",
