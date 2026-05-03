@@ -1,0 +1,44 @@
+{
+  "isArmed": false,
+  "armedAt": null,
+  "disarmedAt": null,
+  "sensors": [
+    {
+      "id": "door-front",
+      "name": "前门门磁",
+      "type": "door_sensor",
+      "location": "前门",
+      "online": true,
+      "triggered": false,
+      "lastTriggeredAt": null
+    },
+    {
+      "id": "window-sensor",
+      "name": "窗户门磁",
+      "type": "window_sensor",
+      "location": "客厅窗户",
+      "online": true,
+      "triggered": false,
+      "lastTriggeredAt": null
+    },
+    {
+      "id": "camera-living",
+      "name": "客厅摄像头",
+      "type": "camera",
+      "location": "客厅",
+      "online": true,
+      "triggered": false,
+      "lastTriggeredAt": null
+    },
+    {
+      "id": "motion-hallway",
+      "name": "走廊人体感应",
+      "type": "motion_sensor",
+      "location": "走廊",
+      "online": true,
+      "triggered": false,
+      "lastTriggeredAt": null
+    }
+  ],
+  "alarmRecords": []
+}

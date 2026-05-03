@@ -1,0 +1,20 @@
+{
+  "timers": [
+    {
+      "id": "timer-1777773254956",
+      "name": "起来",
+      "sceneId": "sleep",
+      "time": "12:57",
+      "enabled": true,
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        5,
+        6
+      ],
+      "createdAt": "2026-05-03T01:54:14.956Z"
+    }
+  ]
+}
